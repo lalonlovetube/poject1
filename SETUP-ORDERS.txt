@@ -1,0 +1,20 @@
+ORDER GOOGLE SHEET-E JOMA HOBE -- SETUP (5 minute)
+
+1. sheets.google.com e giye ekta notun Sheet banao (naam: Game Orders).
+2. Upore menu: Extensions -> Apps Script.
+3. Ja lekha ache shob muche, apps-script.gs file er shob code copy kore paste koro. Save (Ctrl+S).
+4. Deploy -> New deployment -> type: Web app.
+     Execute as: Me
+     Who has access: Anyone
+   Deploy click koro, Google permission chaile Allow koro.
+5. "Web app URL" ta copy koro (https://script.google.com/macros/s/.../exec).
+6. config.js e orderEndpoint: "" er moddhe oi URL ta boshao.
+7. Website theke ekta test order dao. Sheet-e "Orders" tab-e row ashbe.
+
+ORDER MANAGE:
+- Notun order Status = Pending hishebe ashe.
+- Payment verify kore top-up dile Status column e Completed likho (ba Cancelled).
+- Note column e kichu likhle customer track page-e dekhte pabe.
+- Customer "My Orders" page e Order ID diye ei status dekhbe.
+
+Code change korle: Deploy -> Manage deployments -> Edit -> New version -> Deploy.

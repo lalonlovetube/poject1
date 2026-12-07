@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Admin Panel | GameTopUp BD</title>
+  <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+  <style>
+    .adm-wrap{max-width:1100px;margin:24px auto;padding:0 16px}
+    .adm-top{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center;margin-bottom:20px}
+    .tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:20px}
+    .tab{padding:10px 18px;border-radius:10px;background:#1e293b;color:#cbd5e1;border:1px solid #334155;cursor:pointer;font-weight:600}
+    .tab.on{background:var(--accent,#7c3aed);color:#fff;border-color:transparent}
+    .tbl{width:100%;border-collapse:collapse;font-size:.88rem}
+    .tbl th,.tbl td{padding:10px 8px;border-bottom:1px solid #1e293b;text-align:left;vertical-align:top}
+    .tbl th{color:#94a3b8;font-weight:600}
+    .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+    .pkg-row{display:grid;grid-template-columns:2fr 1fr 1.2fr auto;gap:8px;margin-bottom:8px;align-items:center}
+    .del-btn{background:#ef4444;color:#fff;border:none;border-radius:8px;padding:8px 12px;cursor:pointer}
+    @media(max-width:640px){.pkg-row{grid-template-columns:1fr 1fr}}
+  </style>
+</head>
+<body>
+<div class="adm-wrap" id="app"></div>
+<script src="config.js"></script>
+<script src="data.js"></script>
+<script>
+(function(){
+  const S = window.SITE;
+  const EP = S.orderEndpoint;
+  const $ = id => document.getElementById(id);
+  let PASS = sessionStorage.getItem("adm_pass") || "";
+  let TAB = "orders";
+  let ORDERS = [];
+  let CATS = JSON.parse(JSON.stringify(window.CATEGORIES));
+  let SECS = JSON.parse(JSON.stringify(window.SECTIONS));
+  let SET = {
+    bkash: S.bkash, nagad: S.nagad, rocket: S.rocket,
+    whatsapp: S.whatsapp, phone: S.phone, email: S.email,
+    notice: S.notice, slides: JSON.parse(JSON.stringify(S.slides))
+  };
+  let selCat = 0;
+
+  async function apiGet(params) {
+    const q = new URLSearchParams(params).toString();
+    return (await fetch(EP + "?" + q)).json();
+  }
+  async function apiPost(body) {
+    const res = await fetch(EP, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain" },
+      body: JSON.stringify(body)
+    });
+    return res.json();
+  }
+
+  function renderLogin(err="") {
+    $("app").innerHTML = `
+      <div class="card" style="max-width:400px;margin:80px auto;text-align:center">
+        <h2>🔐 Admin Panel</h2>
+        <p style="color:var(--muted);font-size:.9rem">Control panel-e dhukte password din</p>
+        <input id="pw" type="password" placeholder="Admin Password" style="margin-top:12px">
+        <button class="btn full" id="lbtn" style="margin-top:12px">Login</button>
+        ${err ? `<p style="color:#f87171;margin-top:10px">${err}</p>` : ""}
+      </div>`;
+    $("lbtn").onclick = async () => {
+      const p = $("pw").value.trim();
+      if (!p) return;
+      $("lbtn").textContent = "Checking...";
+      const r = await apiGet({ action: "orders", pass: p });
+      if (r.ok) {
+        PASS = p;
+        sessionStorage.setItem("adm_pass", p);
+        ORDERS = r.orders;
+        await loadStore();
+        renderDash();
+      } else {
+        renderLogin("❌ Password bhul hoyeche!");
+      }
+    };
+    $("pw").onkeydown = e => { if (e.key === "Enter") $("lbtn").click(); };
+  }
+
+  async function loadStore() {
+    const r = await apiGet({ action: "store" });
+    if (r.ok && r.store) {
+      if (r.store.categories) CATS = r.store.categories;
+      if (r.store.sections) SECS = r.store.sections;
+      if (r.store.settings) Object.assign(SET, r.store.settings);
+    }
+  }
+
+  function renderDash() {
+    $("app").innerHTML = `
+      <div class="adm-top">
+        <div><h2 style="margin:0">⚡ ${S.name} — Admin Panel</h2><small style="color:var(--muted)">No-Code Live Control Dashboard</small></div>
+        <div style="display:flex;gap:8px">
+          <a class="btn line sm" href="index.html" target="_blank">View Site ↗</a>
+          <button class="btn line sm" id="logout">Logout</button>
+        </div>
+      </div>
+      <div class="tabs">
+        <button class="tab ${TAB==='orders'?'on':''}" data-t="orders">🛒 Orders (${ORDERS.length})</button>
+        <button class="tab ${TAB==='prices'?'on':''}" data-t="prices">💎 Games &amp; Prices</button>
+        <button class="tab ${TAB==='newgame'?'on':''}" data-t="newgame">➕ Add New Game</button>
+        <button class="tab ${TAB==='settings'?'on':''}" data-t="settings">⚙️ Numbers, Notice &amp; Banners</button>
+      </div>
+      <div id="pane"></div>`;
+
+    $("logout").onclick = () => { sessionStorage.removeItem("adm_pass"); PASS = ""; renderLogin(); };
+    document.querySelectorAll(".tab").forEach(b => b.onclick = () => { TAB = b.dataset.t; renderDash(); });
+
+    if (TAB === "orders") renderOrders();
+    if (TAB === "prices") renderPrices();
+    if (TAB === "newgame") renderNewGame();
+    if (TAB === "settings") renderSettings();
+  }
+
+  // -------- TAB 1: ORDERS --------
+  function renderOrders() {
+    $("pane").innerHTML = `
+      <div class="card" style="overflow-x:auto">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+          <h3 style="margin:0">Recent Orders</h3>
+          <button class="btn sm line" id="refOrd">↻ Refresh</button>
+        </div>
+        <table class="tbl">
+          <thead><tr><th>Order / Time</th><th>Game &amp; Package</th><th>Player ID</th><th>Payment</th><th>Customer</th><th>Status &amp; Note</th><th>Action</th></tr></thead>
+          <tbody>
+            ${ORDERS.map((o, i) => `
+              <tr>
+                <td><b>${o.id}</b><br><small style="color:var(--muted)">${new Date(o.time).toLocaleString()}</small></td>
+                <td><b>${o.game}</b><br>${o.pkg}<br><b style="color:var(--accent)">৳${o.price}</b></td>
+                <td><code>${o.playerId}</code></td>
+                <td>${o.method}<br><b>${o.trx}</b></td>
+                <td>${o.name}<br><small>${o.phone}</small></td>
+                <td>
+                  <select id="st-${i}" style="padding:6px;margin-bottom:4px">
+                    <option ${o.status==='Pending'?'selected':''}>Pending</option>
+                    <option ${o.status==='Completed'?'selected':''}>Completed</option>
+                    <option ${o.status==='Rejected'?'selected':''}>Rejected</option>
+                  </select>
+                  <input id="nt-${i}" value="${o.note||''}" placeholder="Note (optional)" style="padding:6px;font-size:.8rem">
+                </td>
+                <td><button class="btn sm" onclick="saveOrd(${i})">Save</button></td>
+              </tr>`).join("")}
+          </tbody>
+        </table>
+      </div>`;
+    $("refOrd").onclick = async () => {
+      $("refOrd").textContent = "Loading...";
+      const r = await apiGet({ action: "orders", pass: PASS });
+      if (r.ok) { ORDERS = r.orders; renderOrders(); }
+    };
+  }
+
+  window.saveOrd = async i => {
+    const o = ORDERS[i];
+    const status = $("st-" + i).value;
+    const note = $("nt-" + i).value.trim();
+    const r = await apiPost({ action: "updateOrder", pass: PASS, id: o.id, status, note });
+    if (r.ok) {
+      o.status = status; o.note = note;
+      alert("✅ Order " + o.id + " updated to " + status);
+    } else alert("❌ Failed: " + (r.error || ""));
+  };
+
+  // -------- TAB 2: GAMES & PRICES --------
+  function renderPrices() {
+    const c = CATS[selCat];
+    $("pane").innerHTML = `
+      <div class="card">
+        <div class="grid2" style="margin-bottom:16px">
+          <div>
+            <label>Select Game to Edit</label>
+            <select id="gsel">${CATS.map((x, i) => `<option value="${i}" ${i===selCat?'selected':''}>${x.title}</option>`).join("")}</select>
+          </div>
+          <div>
+            <label>Game Title</label>
+            <input id="gtitle" value="${c.title}">
+          </div>
+          <div>
+            <label>Logo Image Path / URL</label>
+            <input id="glogo" value="${c.logo}">
+          </div>
+          <div>
+            <label>ID Field Label</label>
+            <input id="gidlbl" value="${c.idLabel}">
+          </div>
+        </div>
+        <label>Description</label>
+        <input id="gdesc" value="${c.desc}" style="margin-bottom:16px">
+
+        <h4>Packages / Items</h4>
+        <div id="pklist">
+          ${c.items.map((it, idx) => `
+            <div class="pkg-row">
+              <input class="p-name" value="${it.name}" placeholder="Package Name">
+              <input class="p-price" type="number" value="${it.price}" placeholder="Price">
+              <input class="p-badge" value="${it.badge||''}" placeholder="Badge (e.g. HOT)">
+              <button class="del-btn" onclick="delPkg(${idx})">✕</button>
+            </div>`).join("")}
+        </div>
+        <div style="display:flex;gap:10px;margin-top:14px;flex-wrap:wrap">
+          <button class="btn line sm" id="addPkg">+ Add Package</button>
+          <button class="btn" id="saveGame">💾 Save All Changes</button>
+          <button class="del-btn" id="delGame" style="margin-left:auto">🗑 Delete Game</button>
+        </div>
+      </div>`;
+
+    $("gsel").onchange = e => { selCat = +e.target.value; renderPrices(); };
+    $("addPkg").onclick = () => { syncCurrentGame(); c.items.push({ name: "New Package", price: 100 }); renderPrices(); };
+    window.delPkg = idx => { syncCurrentGame(); c.items.splice(idx, 1); renderPrices(); };
+
+    function syncCurrentGame() {
+      c.title = $("gtitle").value.trim();
+      c.logo = $("glogo").value.trim();
+      c.idLabel = $("gidlbl").value.trim();
+      c.desc = $("gdesc").value.trim();
+      const names = document.querySelectorAll(".p-name");
+      const prices = document.querySelectorAll(".p-price");
+      const badges = document.querySelectorAll(".p-badge");
+      c.items = [...names].map((el, i) => {
+        const obj = { name: el.value.trim(), price: +prices[i].value || 0 };
+        if (badges[i].value.trim()) obj.badge = badges[i].value.trim();
+        return obj;
+      });
+    }
+
+    $("saveGame").onclick = async () => {
+      syncCurrentGame();
+      $("saveGame").textContent = "Saving...";
+      const r = await apiPost({ action: "saveStore", pass: PASS, categories: CATS, sections: SECS });
+      $("saveGame").textContent = "💾 Save All Changes";
+      alert(r.ok ? "✅ Saved! Website-e live update hoye geche." : "❌ Error saving");
+    };
+
+    $("delGame").onclick = async () => {
+      if (!confirm(`Sure delete "${c.title}"?`)) return;
+      const slug = c.slug;
+      CATS.splice(selCat, 1);
+      SECS.forEach(s => s.slugs = s.slugs.filter(x => x !== slug));
+      selCat = 0;
+      await apiPost({ action: "saveStore", pass: PASS, categories: CATS, sections: SECS });
+      renderPrices();
+    };
+  }
+
+  // -------- TAB 3: ADD NEW GAME --------
+  function renderNewGame() {
+    $("pane").innerHTML = `
+      <div class="card">
+        <h3>➕ Add a Brand New Game</h3>
+        <div class="grid2">
+          <div><label>Game Name</label><input id="ng-title" placeholder="e.g. eFootball"></div>
+          <div><label>Category Section</label>
+            <select id="ng-sec">${SECS.map((s, i) => `<option value="${i}">${s.title}</option>`).join("")}</select>
+          </div>
+          <div><label>Logo Image Path / URL</label><input id="ng-logo" placeholder="images/games/efootball.png"></div>
+          <div><label>Player ID Label</label><input id="ng-idlbl" placeholder="e.g. Konami ID / User ID"></div>
+        </div>
+        <label>Short Description</label>
+        <input id="ng-desc" placeholder="e.g. eFootball Coin instant top-up">
+        <button class="btn" id="ng-create" style="margin-top:16px">Create Game &amp; Add Packages →</button>
+      </div>`;
+
+    $("ng-create").onclick = async () => {
+      const title = $("ng-title").value.trim();
+      if (!title) return alert("Game-er naam likhun");
+      const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
+      if (CATS.some(x => x.slug === slug)) return alert("Ei game age thekei ache!");
+      const secIdx = +$("ng-sec").value;
+      CATS.push({
+        slug,
+        logo: $("ng-logo").value.trim() || `images/games/${slug}.png`,
+        file: `game.html?slug=${slug}`,
+        title,
+        icon: "🎮",
+        desc: $("ng-desc").value.trim() || `${title} instant top-up`,
+        idLabel: $("ng-idlbl").value.trim() || "Player ID",
+        items: [{ name: "Starter Pack", price: 100 }]
+      });
+      SECS[secIdx].slugs.push(slug);
+      $("ng-create").textContent = "Creating...";
+      const r = await apiPost({ action: "saveStore", pass: PASS, categories: CATS, sections: SECS });
+      if (r.ok) {
+        selCat = CATS.length - 1;
+        TAB = "prices";
+        renderDash();
+      } else alert("❌ Error creating game");
+    };
+  }
+
+  // -------- TAB 4: SETTINGS & BANNERS --------
+  function renderSettings() {
+    $("pane").innerHTML = `
+      <div class="card">
+        <h3>⚙️ Payment Numbers &amp; Contact</h3>
+        <div class="grid2">
+          <div><label>bKash Number</label><input id="s-bk" value="${SET.bkash}"></div>
+          <div><label>Nagad Number</label><input id="s-ng" value="${SET.nagad}"></div>
+          <div><label>Rocket Number</label><input id="s-rk" value="${SET.rocket}"></div>
+          <div><label>WhatsApp (with 88)</label><input id="s-wa" value="${SET.whatsapp}"></div>
+          <div><label>Support Phone</label><input id="s-ph" value="${SET.phone}"></div>
+          <div><label>Email</label><input id="s-em" value="${SET.email}"></div>
+        </div>
+        <label>Home Notice Bar</label>
+        <input id="s-nt" value="${SET.notice}">
+
+        <h3 style="margin-top:20px">🖼️ Slider Banners</h3>
+        <div id="sllist">
+          ${SET.slides.map((sl, i) => `
+            <div class="grid2" style="border:1px solid #334155;padding:10px;border-radius:10px;margin-bottom:10px">
+              <input class="sl-img" value="${sl.image}" placeholder="Image path or URL">
+              <input class="sl-tit" value="${sl.title||''}" placeholder="Banner Title">
+              <input class="sl-txt" value="${sl.text||''}" placeholder="Banner Subtitle">
+            </div>`).join("")}
+        </div>
+        <button class="btn line sm" id="addSl">+ Add Banner</button>
+        <button class="btn" id="saveSet" style="margin-left:10px">💾 Save Settings</button>
+      </div>`;
+
+    $("addSl").onclick = () => {
+      SET.slides.push({ image: "images/banners/banner3.jpg", title: "New Offer", text: "Order now!" });
+      renderSettings();
+    };
+
+    $("saveSet").onclick = async () => {
+      SET.bkash = $("s-bk").value.trim();
+      SET.nagad = $("s-ng").value.trim();
+      SET.rocket = $("s-rk").value.trim();
+      SET.whatsapp = $("s-wa").value.trim();
+      SET.phone = $("s-ph").value.trim();
+      SET.email = $("s-em").value.trim();
+      SET.notice = $("s-nt").value.trim();
+      const imgs = document.querySelectorAll(".sl-img");
+      const tits = document.querySelectorAll(".sl-tit");
+      const txts = document.querySelectorAll(".sl-txt");
+      SET.slides = [...imgs].map((el, i) => ({
+        image: el.value.trim(), title: tits[i].value.trim(), text: txts[i].value.trim()
+      })).filter(x => x.image);
+
+      $("saveSet").textContent = "Saving...";
+      const r = await apiPost({ action: "saveStore", pass: PASS, settings: SET });
+      $("saveSet").textContent = "💾 Save Settings";
+      alert(r.ok ? "✅ Settings Saved!" : "❌ Error saving settings");
+    };
+  }
+
+  if (PASS) {
+    apiGet({ action: "orders", pass: PASS }).then(async r => {
+      if (r.ok) { ORDERS = r.orders; await loadStore(); renderDash(); }
+      else renderLogin();
+    });
+  } else {
+    renderLogin();
+  }
+})();
+</script>
+</body>
+</html>

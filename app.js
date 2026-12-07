@@ -1,0 +1,330 @@
+(async function () {
+  const S = window.SITE, B = document.body.dataset;
+  const $ = id => document.getElementById(id);
+
+  // Load live games, prices & settings from Admin Panel (Google Sheet)
+  if (S.orderEndpoint) {
+    try {
+      const res = await (await fetch(S.orderEndpoint + "?action=store")).json();
+      if (res.ok && res.store) {
+        if (res.store.categories) window.CATEGORIES = res.store.categories;
+        if (res.store.sections) window.SECTIONS = res.store.sections;
+        if (res.store.settings) Object.assign(S, res.store.settings);
+      }
+    } catch (e) {}
+  }
+
+  const C = window.CATEGORIES;
+  const wa = t => `https://wa.me/${S.whatsapp}?text=${encodeURIComponent(t)}`;
+  const slugParam = new URLSearchParams(location.search).get("slug");
+  const cat = C.find(c => c.slug === (B.cat || slugParam));
+  const esc = s => String(s).replace(/[&<>"]/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[m]));
+  const IMG = (src, fb) => `<img src="${src}" alt="" onerror="this.remove()">${fb}`;
+
+  // Toast Notification & Clipboard Helper
+  const toastEl = document.createElement("div");
+  toastEl.className = "toast";
+  document.body.appendChild(toastEl);
+  let toastTimer;
+  window.toast = msg => {
+    toastEl.textContent = msg;
+    toastEl.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove("show"), 2800);
+  };
+  window.copyTxt = (txt, label = "Copied") => {
+    navigator.clipboard?.writeText(txt).then(() => toast(`✅ ${label}: ${txt}`)).catch(() => toast("Copy failed"));
+  };
+
+  document.title = (cat ? cat.title + " | " : B.info ? window.INFO[B.info].title + " | " : "") + S.name;
+
+  // ---------- HEADER ----------
+  const logoHTML = `<img src="${S.logo}" alt="${esc(S.name)}" onerror="this.outerHTML='<b>${esc(S.name)}</b>'">`;
+  $("site-header").innerHTML = `
+  <header><div class="wrap nav">
+    <a href="index.html" class="logo">${logoHTML}</a>
+    <div class="search-box top-search">
+      <input id="gsearch" placeholder="Game khujun (e.g. Free Fire, PUBG)...">
+    </div>
+    <ul>
+      <li><a href="index.html#games">Topup</a></li>
+      <li><a href="track.html">My Orders</a></li>
+      <li><a href="#contact">Contact</a></li>
+      <li><a class="btn hd" href="${wa('Assalamu alaikum, ami ekta order korte chai.')}" target="_blank">${esc(S.loginText)}</a></li>
+    </ul>
+  </div></header>`;
+
+  // ---------- FOOTER ----------
+  $("site-footer").innerHTML = `
+  <footer id="contact"><div class="wrap">
+   <div class="fg">
+    <div><a href="index.html" class="logo">${logoHTML}</a>
+      <h4 style="margin-top:20px">${esc(S.footerTitle)}</h4><p style="margin:0;color:#fff">${esc(S.footerTagline)}</p>
+      <h4>নোটিশ:</h4><p>${esc(S.footerNotice)}</p>
+      <p><b style="color:#f87171">বিশেষ সতর্কতা:</b> ${esc(S.footerWarn)}</p></div>
+    <div><h3>Contact Us</h3>
+      <a class="ct" href="${wa('Assalamu alaikum')}" target="_blank"><div class="ci">✈</div><div><b>Support Helpline ✔</b><span>${esc(S.hours)}</span></div></a>
+      <div class="ct"><div class="ci" style="background:#7c3aed">☎</div><div><b>${esc(S.phone)}</b><span>${esc(S.email)}</span></div></div>
+      <div class="ct"><div class="ci" style="background:#059669">⌂</div><div><b>Address</b><span>${esc(S.address)}</span></div></div>
+      <p style="margin-top:12px;font-size:.85rem">bKash: <b style="color:#fff">${esc(S.bkash)}</b> · Nagad: <b style="color:#fff">${esc(S.nagad)}</b> · Rocket: <b style="color:#fff">${esc(S.rocket)}</b></p>
+      <p style="margin-top:8px"><a href="${S.facebook}" target="_blank" style="color:var(--accent)"><b>Facebook</b></a> · <a href="${S.youtube}" target="_blank" style="color:var(--accent)"><b>YouTube</b></a></p></div>
+   </div>
+   <div class="links"><a href="info-about.html">About Us</a><a href="info-terms.html">Terms &amp; Conditions</a><a href="info-privacy.html">Privacy Policy</a><a href="info-refund.html">Refund &amp; Return Policy</a></div>
+   <div class="copy">All Rights Reserved © ${S.year} ${esc(S.name)}</div>
+  </div></footer>
+  <a class="help" href="${wa('Assalamu alaikum, amar ekta shahajjo lagbe.')}" target="_blank"><span class="pill">💬 সাহায্য লাগবে?</span><span class="rd">🎧</span></a>`;
+
+  // ---------- GLOBAL LIVE SEARCH ----------
+  const filterGames = val => {
+    const q = val.trim().toLowerCase();
+    document.querySelectorAll(".tile").forEach(t => {
+      t.style.display = t.dataset.name.includes(q) ? "" : "none";
+    });
+    document.querySelectorAll("#games .sec").forEach(sec => {
+      const visible = [...sec.querySelectorAll(".tile")].some(t => t.style.display !== "none");
+      sec.style.display = visible ? "" : "none";
+    });
+  };
+  $("gsearch").oninput = e => { if (B.page === "home") filterGames(e.target.value); };
+  $("gsearch").onkeydown = e => {
+    if (e.key === "Enter" && B.page !== "home") {
+      location.href = "index.html?q=" + encodeURIComponent(e.target.value.trim()) + "#games";
+    }
+  };
+
+  // ---------- HOME ----------
+  if (B.page === "home") {
+    const hm = $("home");
+    hm.innerHTML = `
+    <div class="wrap">
+     <div class="notice" id="notice"><div class="tag"><i></i>NOTICE</div><p>${esc(S.notice)}</p><button class="x" onclick="document.getElementById('notice').remove()">✕</button></div>
+     <div class="slider" id="slider">
+       <button class="snav prev" id="sprev" aria-label="Previous">‹</button>
+       <button class="snav next" id="snext" aria-label="Next">›</button>
+       ${S.slides.map((s, i) => `<div class="slide ${i ? '' : 'on'}"><div class="sfb"><h3>${esc(s.title || '')}</h3><p>${esc(s.text || '')}</p></div><img src="${s.image}" alt="" onerror="this.remove()"></div>`).join("")}
+     </div>
+     <div class="dots" id="dots">${S.slides.map((_, i) => `<i data-i="${i}" class="${i ? '' : 'on'}"></i>`).join("")}</div>
+     <div class="quick" style="margin-top:22px">
+       <a class="q" href="${S.telegram.url}" target="_blank"><div class="ci">✈</div><div><small>Support</small><b>${esc(S.telegram.label)}</b></div></a>
+       <a class="q" href="${S.group.url}" target="_blank"><div class="ci">👥</div><div><small>Community</small><b>${esc(S.group.label)}</b></div></a>
+     </div>
+    </div>
+    <div id="games">${window.SECTIONS.map(sec => `
+     <section class="sec"><div class="wrap"><h2>${esc(sec.title)}</h2><div class="tiles">
+      ${sec.slugs.map(sl => {
+        const c = C.find(x => x.slug === sl);
+        if (!c) return "";
+        return `<a class="tile" data-name="${esc(c.title.toLowerCase())}" href="${c.file}"><div class="im">${IMG(c.logo, c.icon)}</div><span>${esc(c.title)}</span><small>Instant Topup</small></a>`;
+      }).join("")}
+     </div></div></section>`).join("")}</div>
+    ${S.appLink ? `<section class="sec"><div class="wrap" style="text-align:center"><h2>Download Our Mobile App</h2><a class="btn" href="${S.appLink}" target="_blank">Download App</a></div></section>` : ""}`;
+
+    const sl = [...document.querySelectorAll(".slide")], dots = [...document.querySelectorAll("#dots i")];
+    let n = 0;
+    const go = k => {
+      n = (k + sl.length) % sl.length;
+      sl.forEach((s, i) => s.classList.toggle("on", i === n));
+      dots.forEach((d, i) => d.classList.toggle("on", i === n));
+    };
+    dots.forEach(d => d.onclick = () => go(+d.dataset.i));
+    $("sprev").onclick = () => go(n - 1);
+    $("snext").onclick = () => go(n + 1);
+    setInterval(() => go(n + 1), 4500);
+
+    const initQ = new URLSearchParams(location.search).get("q");
+    if (initQ) { $("gsearch").value = initQ; filterGames(initQ); }
+  }
+
+  // ---------- INFO PAGES ----------
+  if (B.info) {
+    const I = window.INFO[B.info];
+    $("main").innerHTML = `<div class="wrap"><div class="info card"><h1>${I.title}</h1>${I.html}</div></div>`;
+  }
+
+  // ---------- SHARED HELPERS ----------
+  const getOrders = () => { try { return JSON.parse(localStorage.getItem("orders") || "[]"); } catch (e) { return []; } };
+  const saveOrder = o => { try { const l = getOrders(); l.unshift(o); localStorage.setItem("orders", JSON.stringify(l.slice(0, 50))); } catch (e) {} };
+  const newId = () => "GT" + Date.now().toString(36).toUpperCase().slice(-6) + Math.random().toString(36).toUpperCase().slice(2, 4);
+  async function sendOrder(o) {
+    if (!S.orderEndpoint) return false;
+    try {
+      await fetch(S.orderEndpoint, { method: "POST", mode: "no-cors", headers: { "Content-Type": "text/plain" }, body: JSON.stringify(o) });
+      return true;
+    } catch (e) { return false; }
+  }
+
+  // ---------- CATEGORY PAGE ----------
+  if (cat) {
+    const isPC = cat.type === "pcgames";
+    let sel = null;
+    $("main").innerHTML = `<div class="wrap">
+     <div class="crumb"><a href="index.html">Home</a> / ${esc(cat.title)}</div>
+     <div class="gh"><div class="im">${IMG(cat.logo, cat.icon)}</div><div><h1>${esc(cat.title)}</h1><p>${esc(cat.desc)}</p></div></div>
+     <div class="cols">
+      <div>
+       <div class="card"><h3><b>1</b>${isPC ? "Game select korun" : "Package select korun"}</h3>
+        <div class="pk">${cat.items.map((it, i) => `
+          <button class="pkg" data-i="${i}">
+            ${it.badge ? `<span class="badge">${esc(it.badge)}</span>` : ""}
+            <b>${esc(it.name)}</b>
+            ${it.note ? `<small>${esc(it.note)}</small>` : ""}
+            <em>৳${it.price}</em>
+          </button>`).join("")}</div></div>
+       ${isPC ? `<div class="card" style="margin-top:20px"><h3>💰 Apnar PC game amader kache bikri korun</h3>
+         <label>Game er naam</label><input id="sg" placeholder="e.g. GTA V">
+         <label>Condition / Platform</label><input id="sc" placeholder="e.g. Steam key, kono problem nai">
+         <label>Apnar naam</label><input id="sn" placeholder="Apnar puro naam">
+         <label>Phone number</label><input id="sph" placeholder="01XXXXXXXXX" inputmode="numeric">
+         <label>Expected daam (৳)</label><input id="sp" type="number" placeholder="500">
+         <button class="btn full" id="sell">Bikri request pathan</button><div id="sellmsg"></div></div>` : ""}
+      </div>
+      <div class="card sticky"><h3><b>2</b>${esc(cat.idLabel)}</h3>
+        <input id="f-id" placeholder="${esc(cat.idLabel)} likhun">
+        <div class="sum" id="sum">Ekta package select korun</div>
+        <button class="btn full" id="ord">Buy Now →</button>
+      </div>
+     </div></div>`;
+
+    document.querySelectorAll(".pkg").forEach(b => b.onclick = () => {
+      document.querySelectorAll(".pkg").forEach(x => x.classList.remove("sel"));
+      b.classList.add("sel");
+      sel = cat.items[b.dataset.i];
+      $("sum").innerHTML = `Selected: <b>${esc(sel.name)}</b><br>Total Payable: <b style="color:var(--accent);font-size:1.1rem">৳${sel.price}</b>`;
+    });
+
+    $("ord").onclick = () => {
+      if (!sel) { toast("⚠ Age ekta package select korun"); return; }
+      if (!$("f-id").value.trim()) { toast(`⚠ ${cat.idLabel} dite hobe`); $("f-id").focus(); return; }
+      sessionStorage.setItem("draft", JSON.stringify({
+        game: cat.title, file: cat.file, pkg: sel.name, price: sel.price,
+        idLabel: cat.idLabel, playerId: $("f-id").value.trim()
+      }));
+      location.href = "order.html";
+    };
+
+    const sell = $("sell");
+    if (sell) sell.onclick = async () => {
+      if (!$("sg").value.trim() || !$("sn").value.trim() || !/^01\d{9}$/.test($("sph").value.trim())) {
+        toast("⚠ Game er naam, apnar naam ar shothik phone number din"); return;
+      }
+      const o = {
+        id: newId(), type: "SELL", game: "Used PC Games",
+        pkg: "SELL: " + $("sg").value.trim() + " (" + $("sc").value.trim() + ")",
+        price: +$("sp").value || 0, playerId: "-", name: $("sn").value.trim(),
+        phone: $("sph").value.trim(), method: "-", trx: "-"
+      };
+      sell.disabled = true;
+      const ok = await sendOrder(o);
+      $("sellmsg").innerHTML = ok
+        ? `<div class="sum">✅ Request pathano hoyeche. Reference: <b>${o.id}</b>. Amra apnake phone-e jogajog korbo.</div>`
+        : `<div class="sum">Request automatic pathano jayni. <a href="${wa('Game bikri: ' + o.pkg + ' | daam ৳' + o.price + ' | ' + o.name + ' ' + o.phone)}" target="_blank" style="color:var(--accent)"><b>WhatsApp-e pathan</b></a></div>`;
+      sell.disabled = false;
+    };
+  }
+
+  // ---------- ORDER PAGE ----------
+  if (B.page === "order") {
+    let d = null;
+    try { d = JSON.parse(sessionStorage.getItem("draft")); } catch (e) {}
+    if (!d) { location.href = "index.html"; return; }
+    const methods = [["bKash", S.bkash], ["Nagad", S.nagad], ["Rocket", S.rocket]];
+    $("main").innerHTML = `<div class="wrap">
+     <div class="crumb"><a href="index.html">Home</a> / <a href="${esc(d.file || 'index.html')}">${esc(d.game)}</a> / Order</div>
+     <div class="cols" id="oc">
+      <div>
+       <div class="card"><h3><b>1</b>Apnar tothyo</h3>
+         <label>Apnar naam</label><input id="o-name" placeholder="Apnar naam likhun">
+         <label>Phone number</label><input id="o-phone" placeholder="01XXXXXXXXX" inputmode="numeric"></div>
+       <div class="card" style="margin-top:20px"><h3><b>2</b>Payment</h3>
+         <div class="mth">${methods.map((m, i) => `<label class="mt"><input type="radio" name="m" value="${m[0]}" ${i ? '' : 'checked'}><span><b>${m[0]}</b><small>${esc(m[1])}</small></span></label>`).join("")}</div>
+         <div class="sum" id="how"></div>
+         <label>Transaction ID (TrxID)</label><input id="o-trx" placeholder="e.g. 9K3L2M1N" style="text-transform:uppercase">
+       </div>
+      </div>
+      <div class="card sticky"><h3>Order Summary</h3>
+        <div class="rows">
+          <div><span>Game</span><b>${esc(d.game)}</b></div>
+          <div><span>Package</span><b>${esc(d.pkg)}</b></div>
+          <div><span>${esc(d.idLabel)}</span><b>${esc(d.playerId)}</b></div>
+          <div class="tot"><span>Total</span><b>৳${d.price}</b></div>
+        </div>
+        <button class="btn full" id="place">Confirm &amp; Place Order</button>
+        <p style="font-size:.78rem;color:var(--muted);margin-top:10px">Payment-er por TrxID diye Place Order e click korun. Verify hoye gele top-up pathano hobe.</p>
+      </div></div></div>`;
+
+    const how = () => {
+      const m = document.querySelector("input[name=m]:checked").value;
+      const fullNum = methods.find(x => x[0] === m)[1];
+      const pureNum = (fullNum.match(/01\d{9}/) || [fullNum])[0];
+      $("how").innerHTML = `
+        <b>${m}</b> app theke <b>Send Money</b> korun:
+        <div class="copy-box">
+          <span>Number: <b style="color:var(--accent)">${esc(fullNum)}</b></span>
+          <button type="button" class="btn sm line" onclick="copyTxt('${esc(pureNum)}','Number copied')">Copy</button>
+        </div>
+        Amount: <b>৳${d.price}</b> · Tarpor niche TrxID din.`;
+    };
+    document.querySelectorAll("input[name=m]").forEach(r => r.onchange = how);
+    how();
+
+    $("place").onclick = async () => {
+      const name = $("o-name").value.trim();
+      const phone = $("o-phone").value.trim();
+      const trx = $("o-trx").value.trim().toUpperCase();
+      if (!name) { toast("⚠ Apnar naam likhun"); $("o-name").focus(); return; }
+      if (!/^01\d{9}$/.test(phone)) { toast("⚠ Shothik phone number din (01XXXXXXXXX)"); $("o-phone").focus(); return; }
+      if (trx.length < 6) { toast("⚠ Shothik Transaction ID din"); $("o-trx").focus(); return; }
+
+      const o = {
+        id: newId(), type: "ORDER", game: d.game, pkg: d.pkg, price: d.price,
+        playerId: d.playerId, name, phone,
+        method: document.querySelector("input[name=m]:checked").value, trx, time: Date.now()
+      };
+      $("place").disabled = true;
+      $("place").textContent = "Order Pathano hocche...";
+      const ok = await sendOrder(o);
+      saveOrder(o);
+      sessionStorage.removeItem("draft");
+
+      const msg = `🛒 Order ${o.id}\n${o.game} - ${o.pkg}\n৳${o.price}\n${d.idLabel}: ${o.playerId}\nTrxID: ${o.trx}`;
+      $("main").innerHTML = `<div class="wrap"><div class="card done"><div class="ok">✓</div><h1>Order Placed!</h1>
+        <p style="color:var(--muted)">Apnar Order ID (Copy kore rakhun)</p>
+        <div class="oid"><span>${o.id}</span><button class="btn sm line" onclick="copyTxt('${o.id}','Order ID copied')">Copy</button></div>
+        <p>${esc(o.game)} — ${esc(o.pkg)} · <b style="color:var(--accent)">৳${o.price}</b><br>Status: <span class="st">Pending</span> (payment verify hole top-up pathano hobe)</p>
+        ${ok ? "" : `<div class="sum">⚠ Order automatic save hoyni. Nicher WhatsApp button e click kore order ta amader janan.</div>`}
+        <div class="row2"><a class="btn" href="track.html?id=${o.id}">Order Track korun</a>
+        <a class="btn line" href="${wa(msg)}" target="_blank">WhatsApp-e janan</a></div></div></div>`;
+    };
+  }
+
+  // ---------- TRACK PAGE ----------
+  if (B.page === "track") {
+    const q = new URLSearchParams(location.search).get("id") || "";
+    const list = getOrders();
+    $("main").innerHTML = `<div class="wrap"><div class="crumb"><a href="index.html">Home</a> / My Orders</div>
+     <div class="card"><h3>Order Status dekhun</h3>
+       <div class="trk"><input id="t-id" placeholder="Order ID (e.g. GT1A2B3C4D)" value="${esc(q)}"><button class="btn" id="t-go">Check</button></div>
+       <div id="t-res"></div></div>
+     <div class="card" style="margin-top:20px"><h3>Ei device theke kora order</h3>
+       ${list.length ? list.map(o => `<div class="ol"><div><b>${esc(o.id)}</b><br><small style="color:var(--muted)">${esc(o.game)} — ${esc(o.pkg)} · ৳${o.price}</small></div><button class="btn line sm" data-id="${esc(o.id)}">Status</button></div>`).join("") : "<p style='color:var(--muted)'>Ekhono kono order kora hoyni.</p>"}</div></div>`;
+
+    const check = async id => {
+      id = id.trim().toUpperCase();
+      if (!id) return;
+      $("t-id").value = id;
+      if (!S.orderEndpoint) { $("t-res").innerHTML = `<div class="sum">Status tracking ekhono chalu nei. Support-e jogajog korun.</div>`; return; }
+      $("t-res").innerHTML = `<div class="sum">⏳ Status check kora hocche...</div>`;
+      try {
+        const r = await (await fetch(S.orderEndpoint + "?id=" + encodeURIComponent(id))).json();
+        $("t-res").innerHTML = r.found
+          ? `<div class="sum"><b>${esc(id)}</b><br>${esc(r.game)} — ${esc(r.pkg)}<br>Status: <span class="st ${esc(String(r.status).toLowerCase())}">${esc(r.status)}</span>${r.note ? `<br><small style="color:#cbd5e1">Note: ${esc(r.note)}</small>` : ""}</div>`
+          : `<div class="sum">❌ Ei Order ID paoa jayni. Order ID thik ache kina check korun.</div>`;
+      } catch (e) {
+        $("t-res").innerHTML = `<div class="sum">⚠ Status ante problem hoyeche, abar chesta korun.</div>`;
+      }
+    };
+    $("t-go").onclick = () => check($("t-id").value);
+    document.querySelectorAll(".ol button").forEach(b => b.onclick = () => check(b.dataset.id));
+    if (q) check(q);
+  }
+})();
