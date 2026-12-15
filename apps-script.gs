@@ -1,13 +1,31 @@
 const ORDER_SHEET = 'Orders';
 const PAY_SHEET = 'Payments';
 const STORE_SHEET = 'StoreData';
-const SMS_SECRET = 'GAMETOPUP2026'; // এটি ফোনের SMS Forwarder অ্যাপে বসাতে হবে
-const ADMIN_PASS = 'admin123'; // অ্যাডমিন প্যানেলের পাসওয়ার্ড (প্রয়োজনে পরিবর্তন করুন)
+const SMS_SECRET = 'GAMETOPUP2026';
+const ADMIN_PASS = 'admin123';
 
 const ORDER_HEADERS = [
   'Order ID', 'Time', 'Type', 'Game', 'Package', 'Price',
-  'Player ID', 'Name', 'Phone', 'Email', 'Payment', 'TrxID', 'Status', 'Note'
+  'Player ID', 'Name', 'Phone', 'Payment', 'TrxID', 'Status', 'Note', 'Email'
 ];
+
+function getOrderSheet_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let s = ss.getSheetByName(ORDER_SHEET);
+  if (!s) {
+    s = ss.insertSheet(ORDER_SHEET);
+    s.appendRow(ORDER_HEADERS);
+    s.setFrozenRows(1);
+  } else {
+    // পুরোনো শিটে Email কলাম না থাকলে একদম শেষে যোগ করে নেবে
+    const lastCol = Math.max(s.getLastColumn(), 1);
+    const hdr = s.getRange(1, 1, 1, lastCol).getValues()[0];
+    if (hdr.indexOf('Email') === -1) {
+      s.getRange(1, lastCol + 1).setValue('Email');
+    }
+  }
+  return s;
+}
 
 function getSheet_(name, headers) {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -26,7 +44,6 @@ function jsonOut_(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
 }
 
-// bKash, Nagad, Rocket SMS থেকে Amount ও TrxID বের করার ফাংশন
 function parsePaymentSMS_(text) {
   const clean = String(text || '').replace(/,/g, '');
   const amtMatch = clean.match(/(?:Tk|BDT|received)\s*[:.]?\s*(\d+(?:\.\d+)?)/i);
@@ -37,16 +54,19 @@ function parsePaymentSMS_(text) {
   };
 }
 
-// কাস্টমারকে ইমেইল পাঠানোর হেল্পার ফাংশন
 function sendCustomerEmail_(toEmail, subject, body) {
-  if (!toEmail || String(toEmail).indexOf('@') === -1) return;
+  const cleanEmail = String(toEmail || '').trim();
+  if (!cleanEmail || cleanEmail.indexOf('@') === -1) return false;
   try {
     MailApp.sendEmail({
-      to: String(toEmail).trim(),
+      to: cleanEmail,
       subject: subject,
       body: body
     });
-  } catch (err) {}
+    return true;
+  } catch (err) {
+    return false;
+  }
 }
 
 function doPost(e) {
@@ -80,22 +100,25 @@ function doPost(e) {
   // ২. অ্যাডমিন প্যানেল থেকে অর্ডার স্ট্যাটাস আপডেট করা (Completed হলে কাস্টমারকে ইমেইল যাবে)
   if (d.action === 'updateOrder') {
     if (d.pass !== ADMIN_PASS) return jsonOut_({ ok: false, error: 'Unauthorized' });
-    const ordSh = getSheet_(ORDER_SHEET, ORDER_HEADERS);
+    const ordSh = getOrderSheet_();
     const rows = ordSh.getDataRange().getValues();
+    const hdr = rows[0];
+    const stCol = hdr.indexOf('Status');
+    const ntCol = hdr.indexOf('Note');
+    const emCol = hdr.indexOf('Email');
     const targetId = String(d.id || '').trim().toUpperCase();
 
     for (let i = 1; i < rows.length; i++) {
       if (String(rows[i][0]).trim().toUpperCase() === targetId) {
-        const prevStatus = String(rows[i][12] || '');
+        const prevStatus = String(rows[i][stCol] || '');
         const newStatus = String(d.status || prevStatus);
         const note = String(d.note || '');
 
-        ordSh.getRange(i + 1, 13).setValue(newStatus);
-        ordSh.getRange(i + 1, 14).setValue(note);
+        ordSh.getRange(i + 1, stCol + 1).setValue(newStatus);
+        ordSh.getRange(i + 1, ntCol + 1).setValue(note);
 
-        // যদি স্ট্যাটাস Completed করা হয় তবে কাস্টমারকে "Order Complete" ইমেইল পাঠানো
         if (newStatus === 'Completed' && prevStatus !== 'Completed') {
-          const customerEmail = rows[i][9];
+          const customerEmail = emCol !== -1 ? rows[i][emCol] : '';
           const completeBody =
             `আসসালামু আলাইকুম ${rows[i][7]},\n\n` +
             `আপনার অর্ডারটি সফলভাবে কমপ্লিট (Order Complete) করা হয়েছে! আমাদের সাথে থাকার জন্য ধন্যবাদ।\n\n` +
@@ -105,8 +128,8 @@ function doPost(e) {
             `Package: ${rows[i][4]}\n` +
             `Player UID / ID: ${rows[i][6]}\n` +
             `Phone Number: ${rows[i][8]}\n` +
-            `Payment Method: ${rows[i][10]}\n` +
-            `Transaction ID (TrxID): ${rows[i][11]}\n` +
+            `Payment Method: ${rows[i][9]}\n` +
+            `Transaction ID (TrxID): ${rows[i][10]}\n` +
             `Amount: ৳${rows[i][5]}\n` +
             `Status: Completed\n` +
             (note ? `Note: ${note}\n` : '');
@@ -142,11 +165,11 @@ function doPost(e) {
   }
 
   // ৪. Used PC Game বিক্রির রিকোয়েস্ট
-  const ordSh = getSheet_(ORDER_SHEET, ORDER_HEADERS);
+  const ordSh = getOrderSheet_();
   if (d.type === 'SELL') {
     ordSh.appendRow([
       d.id, new Date(), d.type, d.game, d.pkg, d.price,
-      d.playerId, d.name, d.phone, d.email || '', d.method, d.trx, 'Pending', 'Sell Request'
+      d.playerId, d.name, d.phone, d.method, d.trx, 'Pending', 'Sell Request', d.email || ''
     ]);
     return jsonOut_({ ok: true });
   }
@@ -198,10 +221,26 @@ function doPost(e) {
   paySh.getRange(matchRowIndex, 5).setValue('YES');
   paySh.getRange(matchRowIndex, 6).setValue(d.id);
 
-  ordSh.appendRow([
-    d.id, new Date(), d.type, d.game, d.pkg, reqPrice,
-    d.playerId, d.name, d.phone, customerEmail, d.method, inputTrx, 'Pending', `Paid: ৳${paidAmount}`
-  ]);
+  // কলাম হেডার অনুযায়ী ডাটা সেভ করা
+  const hdr = ordSh.getRange(1, 1, 1, ordSh.getLastColumn()).getValues()[0];
+  const rowMap = {
+    'Order ID': d.id,
+    'Time': new Date(),
+    'Type': d.type,
+    'Game': d.game,
+    'Package': d.pkg,
+    'Price': reqPrice,
+    'Player ID': d.playerId,
+    'Name': d.name,
+    'Phone': d.phone,
+    'Payment': d.method,
+    'TrxID': inputTrx,
+    'Status': 'Pending',
+    'Note': `Paid: ৳${paidAmount}`,
+    'Email': customerEmail
+  };
+  const newRow = hdr.map(h => rowMap[h] !== undefined ? rowMap[h] : '');
+  ordSh.appendRow(newRow);
 
   // কাস্টমারের কাছে "Order Place Complete" হেডারে ইমেইল পাঠানো
   const placeEmailBody =
@@ -220,9 +259,8 @@ function doPost(e) {
     `Amount Paid: ৳${paidAmount}\n` +
     `Status: Pending (অপেক্ষা করুন)\n`;
 
-  sendCustomerEmail_(customerEmail, 'Order Place Complete', placeEmailBody);
+  const mailSent = sendCustomerEmail_(customerEmail, 'Order Place Complete', placeEmailBody);
 
-  // অ্যাডমিনকে নোটিফিকেশন ইমেইল
   try {
     MailApp.sendEmail(
       Session.getEffectiveUser().getEmail(),
@@ -231,7 +269,7 @@ function doPost(e) {
     );
   } catch (err) {}
 
-  return jsonOut_({ ok: true, status: 'Pending' });
+  return jsonOut_({ ok: true, status: 'Pending', mailSent: mailSent });
 }
 
 function doGet(e) {
@@ -240,24 +278,26 @@ function doGet(e) {
   // অ্যাডমিন প্যানেলের জন্য সব অর্ডার লিস্ট
   if (p.action === 'orders') {
     if (p.pass !== ADMIN_PASS) return jsonOut_({ ok: false, error: 'Unauthorized' });
-    const rows = getSheet_(ORDER_SHEET, ORDER_HEADERS).getDataRange().getValues();
+    const rows = getOrderSheet_().getDataRange().getValues();
+    const hdr = rows[0];
+    const idx = name => hdr.indexOf(name);
     const orders = [];
     for (let i = rows.length - 1; i >= 1; i--) {
       orders.push({
-        id: rows[i][0],
-        time: rows[i][1],
-        type: rows[i][2],
-        game: rows[i][3],
-        pkg: rows[i][4],
-        price: rows[i][5],
-        playerId: rows[i][6],
-        name: rows[i][7],
-        phone: rows[i][8],
-        email: rows[i][9],
-        method: rows[i][10],
-        trx: rows[i][11],
-        status: rows[i][12],
-        note: rows[i][13]
+        id: rows[i][idx('Order ID')],
+        time: rows[i][idx('Time')],
+        type: rows[i][idx('Type')],
+        game: rows[i][idx('Game')],
+        pkg: rows[i][idx('Package')],
+        price: rows[i][idx('Price')],
+        playerId: rows[i][idx('Player ID')],
+        name: rows[i][idx('Name')],
+        phone: rows[i][idx('Phone')],
+        email: idx('Email') !== -1 ? rows[i][idx('Email')] : '',
+        method: rows[i][idx('Payment')],
+        trx: rows[i][idx('TrxID')],
+        status: rows[i][idx('Status')],
+        note: rows[i][idx('Note')]
       });
     }
     return jsonOut_({ ok: true, orders: orders });
@@ -280,11 +320,14 @@ function doGet(e) {
 
   // অর্ডার ট্র্যাকিং স্ট্যাটাস
   const id = String(p.id || '').trim().toUpperCase();
-  const r = getSheet_(ORDER_SHEET, ORDER_HEADERS).getDataRange().getValues();
+  const r = getOrderSheet_().getDataRange().getValues();
+  const hdr = r[0];
+  const stCol = hdr.indexOf('Status');
+  const ntCol = hdr.indexOf('Note');
   let out = { found: false };
   for (let i = 1; i < r.length; i++) {
     if (String(r[i][0]).toUpperCase() === id) {
-      out = { found: true, game: r[i][3], pkg: r[i][4], status: r[i][12], note: r[i][13] };
+      out = { found: true, game: r[i][3], pkg: r[i][4], status: r[i][stCol], note: r[i][ntCol] };
       break;
     }
   }

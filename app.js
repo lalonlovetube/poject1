@@ -146,13 +146,10 @@
   const saveOrder = o => { try { const l = getOrders(); l.unshift(o); localStorage.setItem("orders", JSON.stringify(l.slice(0, 50))); } catch (e) {} };
   const newId = () => "GT" + Date.now().toString(36).toUpperCase().slice(-6) + Math.random().toString(36).toUpperCase().slice(2, 4);
   async function sendOrder(o) {
-    if (!S.orderEndpoint) return { ok: false };
+    if (!S.orderEndpoint) return { ok: false, msg: "Endpoint missing" };
     try {
-      const res = await fetch(S.orderEndpoint, {
-        method: "POST",
-        headers: { "Content-Type": "text/plain" },
-        body: JSON.stringify(o)
-      });
+      const url = S.orderEndpoint + "?action=placeOrder&data=" + encodeURIComponent(JSON.stringify(o));
+      const res = await fetch(url);
       return await res.json();
     } catch (e) {
       return { ok: false, msg: "Network error" };
@@ -293,8 +290,8 @@
       $("place").textContent = "Order Verify ও Place হচ্ছে...";
       const res = await sendOrder(o);
 
-      if (!res.ok && res.msg && res.msg !== "Network error") {
-        toast(res.msg);
+      if (!res.ok) {
+        toast(res.msg || "❌ Order verify hoyni, abar chesta korun");
         $("place").disabled = false;
         $("place").textContent = "Confirm & Place Order";
         return;
@@ -308,7 +305,6 @@
         <p style="color:var(--muted)">আপনার অর্ডার প্লেস সম্পন্ন হয়েছে এবং <b>${esc(o.email)}</b> ঠিকানায় কনফার্মেশন ইমেইল পাঠানো হয়েছে। অর্ডার কমপ্লিট হওয়া পর্যন্ত অপেক্ষা করুন।</p>
         <div class="oid"><span>${o.id}</span><button class="btn sm line" onclick="copyTxt('${o.id}','Order ID copied')">Copy</button></div>
         <p>${esc(o.game)} — ${esc(o.pkg)} · <b style="color:var(--accent)">৳${o.price}</b><br>Status: <span class="st">Pending</span> (অর্ডার কমপ্লিট হলে ইমেইলে জানানো হবে)</p>
-        ${res.ok ? "" : `<div class="sum">⚠ Order automatic save hoyni. Nicher WhatsApp button e click kore order ta amader janan.</div>`}
         <div class="row2"><a class="btn" href="track.html?id=${o.id}">Order Track korun</a>
         <a class="btn line" href="${wa(msg)}" target="_blank">WhatsApp-e janan</a></div></div></div>`;
     };
