@@ -146,11 +146,17 @@
   const saveOrder = o => { try { const l = getOrders(); l.unshift(o); localStorage.setItem("orders", JSON.stringify(l.slice(0, 50))); } catch (e) {} };
   const newId = () => "GT" + Date.now().toString(36).toUpperCase().slice(-6) + Math.random().toString(36).toUpperCase().slice(2, 4);
   async function sendOrder(o) {
-    if (!S.orderEndpoint) return false;
+    if (!S.orderEndpoint) return { ok: false };
     try {
-      await fetch(S.orderEndpoint, { method: "POST", mode: "no-cors", headers: { "Content-Type": "text/plain" }, body: JSON.stringify(o) });
-      return true;
-    } catch (e) { return false; }
+      const res = await fetch(S.orderEndpoint, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain" },
+        body: JSON.stringify(o)
+      });
+      return await res.json();
+    } catch (e) {
+      return { ok: false, msg: "Network error" };
+    }
   }
 
   // ---------- CATEGORY PAGE ----------
@@ -211,11 +217,11 @@
         id: newId(), type: "SELL", game: "Used PC Games",
         pkg: "SELL: " + $("sg").value.trim() + " (" + $("sc").value.trim() + ")",
         price: +$("sp").value || 0, playerId: "-", name: $("sn").value.trim(),
-        phone: $("sph").value.trim(), method: "-", trx: "-"
+        phone: $("sph").value.trim(), email: "", method: "-", trx: "-"
       };
       sell.disabled = true;
-      const ok = await sendOrder(o);
-      $("sellmsg").innerHTML = ok
+      const res = await sendOrder(o);
+      $("sellmsg").innerHTML = res.ok
         ? `<div class="sum">✅ Request pathano hoyeche. Reference: <b>${o.id}</b>. Amra apnake phone-e jogajog korbo.</div>`
         : `<div class="sum">Request automatic pathano jayni. <a href="${wa('Game bikri: ' + o.pkg + ' | daam ৳' + o.price + ' | ' + o.name + ' ' + o.phone)}" target="_blank" style="color:var(--accent)"><b>WhatsApp-e pathan</b></a></div>`;
       sell.disabled = false;
@@ -234,7 +240,8 @@
       <div>
        <div class="card"><h3><b>1</b>Apnar tothyo</h3>
          <label>Apnar naam</label><input id="o-name" placeholder="Apnar naam likhun">
-         <label>Phone number</label><input id="o-phone" placeholder="01XXXXXXXXX" inputmode="numeric"></div>
+         <label>Phone number</label><input id="o-phone" placeholder="01XXXXXXXXX" inputmode="numeric">
+         <label>Email Address (Order &amp; Complete updates paben)</label><input id="o-email" type="email" placeholder="example@gmail.com"></div>
        <div class="card" style="margin-top:20px"><h3><b>2</b>Payment</h3>
          <div class="mth">${methods.map((m, i) => `<label class="mt"><input type="radio" name="m" value="${m[0]}" ${i ? '' : 'checked'}><span><b>${m[0]}</b><small>${esc(m[1])}</small></span></label>`).join("")}</div>
          <div class="sum" id="how"></div>
@@ -270,28 +277,38 @@
     $("place").onclick = async () => {
       const name = $("o-name").value.trim();
       const phone = $("o-phone").value.trim();
+      const email = $("o-email").value.trim();
       const trx = $("o-trx").value.trim().toUpperCase();
       if (!name) { toast("⚠ Apnar naam likhun"); $("o-name").focus(); return; }
       if (!/^01\d{9}$/.test(phone)) { toast("⚠ Shothik phone number din (01XXXXXXXXX)"); $("o-phone").focus(); return; }
+      if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { toast("⚠ Shothik Email Address din"); $("o-email").focus(); return; }
       if (trx.length < 6) { toast("⚠ Shothik Transaction ID din"); $("o-trx").focus(); return; }
 
       const o = {
         id: newId(), type: "ORDER", game: d.game, pkg: d.pkg, price: d.price,
-        playerId: d.playerId, name, phone,
+        playerId: d.playerId, name, phone, email,
         method: document.querySelector("input[name=m]:checked").value, trx, time: Date.now()
       };
       $("place").disabled = true;
-      $("place").textContent = "Order Pathano hocche...";
-      const ok = await sendOrder(o);
+      $("place").textContent = "Order Verify ও Place হচ্ছে...";
+      const res = await sendOrder(o);
+
+      if (!res.ok && res.msg && res.msg !== "Network error") {
+        toast(res.msg);
+        $("place").disabled = false;
+        $("place").textContent = "Confirm & Place Order";
+        return;
+      }
+
       saveOrder(o);
       sessionStorage.removeItem("draft");
 
       const msg = `🛒 Order ${o.id}\n${o.game} - ${o.pkg}\n৳${o.price}\n${d.idLabel}: ${o.playerId}\nTrxID: ${o.trx}`;
-      $("main").innerHTML = `<div class="wrap"><div class="card done"><div class="ok">✓</div><h1>Order Placed!</h1>
-        <p style="color:var(--muted)">Apnar Order ID (Copy kore rakhun)</p>
+      $("main").innerHTML = `<div class="wrap"><div class="card done"><div class="ok">✓</div><h1>Order Placed Complete!</h1>
+        <p style="color:var(--muted)">আপনার অর্ডার প্লেস সম্পন্ন হয়েছে এবং <b>${esc(o.email)}</b> ঠিকানায় কনফার্মেশন ইমেইল পাঠানো হয়েছে। অর্ডার কমপ্লিট হওয়া পর্যন্ত অপেক্ষা করুন।</p>
         <div class="oid"><span>${o.id}</span><button class="btn sm line" onclick="copyTxt('${o.id}','Order ID copied')">Copy</button></div>
-        <p>${esc(o.game)} — ${esc(o.pkg)} · <b style="color:var(--accent)">৳${o.price}</b><br>Status: <span class="st">Pending</span> (payment verify hole top-up pathano hobe)</p>
-        ${ok ? "" : `<div class="sum">⚠ Order automatic save hoyni. Nicher WhatsApp button e click kore order ta amader janan.</div>`}
+        <p>${esc(o.game)} — ${esc(o.pkg)} · <b style="color:var(--accent)">৳${o.price}</b><br>Status: <span class="st">Pending</span> (অর্ডার কমপ্লিট হলে ইমেইলে জানানো হবে)</p>
+        ${res.ok ? "" : `<div class="sum">⚠ Order automatic save hoyni. Nicher WhatsApp button e click kore order ta amader janan.</div>`}
         <div class="row2"><a class="btn" href="track.html?id=${o.id}">Order Track korun</a>
         <a class="btn line" href="${wa(msg)}" target="_blank">WhatsApp-e janan</a></div></div></div>`;
     };
