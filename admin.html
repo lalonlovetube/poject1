@@ -675,31 +675,22 @@
               <div class="w-16 h-16 rounded-2xl bg-gradient-to-br from-rose-500 to-purple-600 flex items-center justify-center text-3xl mx-auto shadow-xl">🛡️</div>
               <div>
                 <h1 class="font-logo text-2xl font-bold text-white">${esc(state.store.branding.siteName)} <span class="text-rose-400">Admin</span></h1>
-                <p class="text-xs text-slate-400 mt-1">A-to-Z Full Website & App Control Suite</p>
+                <p class="text-xs text-slate-400 mt-1">Authorized access only</p>
               </div>
               <form id="loginForm" class="space-y-3 text-left">
-                <label class="block text-xs text-slate-300">Admin Password <span class="text-cyan-400">(Google Sheets / apps-script.gs)</span></label>
-                <input id="pinField" type="password" value="${esc(state.pinInput)}" placeholder="আপনার অ্যাডমিন পাসওয়ার্ড দিন" class="input-ui w-full rounded-xl px-4 py-3 text-center text-sm" />
-                <div id="pinErr" class="${state.loginError ? '' : 'hidden'} text-xs text-rose-400 text-center">${esc(state.loginError || 'ভুল পাসওয়ার্ড!')}</div>
-                <button id="loginBtn" type="submit" class="w-full btn-primary rounded-xl py-3 text-sm font-bold">${state.syncing ? 'যাচাই হচ্ছে...' : 'লগইন ও লাইভ ডেটা লোড করুন'}</button>
+                <label class="block text-xs font-medium text-slate-300">Admin Password</label>
+                <input id="pinField" type="password" autocomplete="current-password" value="${esc(state.pinInput)}" placeholder="Enter password" class="input-ui w-full rounded-xl px-4 py-3 text-sm" />
+                <div id="pinErr" class="${state.loginError ? '' : 'hidden'} text-xs text-rose-400 text-center">${esc(state.loginError)}</div>
+                <button id="loginBtn" type="submit" class="w-full btn-primary rounded-xl py-3 text-sm font-bold">${state.syncing ? 'Signing in...' : 'Sign In'}</button>
               </form>
-              <button id="demoLoginBtn" type="button" class="w-full rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 py-2 text-[11px] text-slate-300">অফলাইন প্রিভিউ / ডেমো মোডে ঢুকুন</button>
-              <p class="text-[11px] text-emerald-300/90 leading-relaxed">লগইন করলেই Google Sheets (apps-script.gs) থেকে লাইভ প্রাইস, স্লাইডার ও অর্ডার লোড হবে।</p>
             </div>
           </div>
         `;
         document.getElementById('pinField').addEventListener('input', e => state.pinInput = e.target.value);
-        document.getElementById('demoLoginBtn').addEventListener('click', () => {
-          state.unlocked = true;
-          state.liveMode = false;
-          state.loginError = '';
-          toast('ডেমো/অফলাইন মোডে খোলা হয়েছে (লাইভে সেভ হবে না)');
-          render();
-        });
         document.getElementById('loginForm').addEventListener('submit', async e => {
           e.preventDefault();
           const pass = state.pinInput.trim();
-          if (!pass) { state.loginError = 'পাসওয়ার্ড লিখুন'; render(); return; }
+          if (!pass) { state.loginError = 'Please enter your password.'; render(); return; }
           state.syncing = true;
           state.loginError = '';
           render();
@@ -719,19 +710,12 @@
               state.dirty = false;
               state.pinInput = '';
               state.lastSync = new Date().toLocaleTimeString();
-              toast('✅ লাইভ অ্যাডমিন প্যানেল কানেক্ট হয়েছে!');
+              toast('Signed in successfully.');
             } else {
-              state.loginError = 'ভুল অ্যাডমিন পাসওয়ার্ড! (apps-script.gs-এর ADMIN_PASS দিন)';
+              state.loginError = 'Invalid password. Please try again.';
             }
           } catch (err) {
-            if (pass === getPin()) {
-              state.unlocked = true;
-              state.liveMode = false;
-              state.pinInput = '';
-              toast('সার্ভার কানেক্ট হয়নি — অফলাইন ডেমো মোডে খোলা হলো');
-            } else {
-              state.loginError = 'সার্ভার কানেক্ট হয়নি। ইন্টারনেট বা ডেমো বাটন চেক করুন।';
-            }
+            state.loginError = 'Unable to reach server. Please try again.';
           } finally {
             state.syncing = false;
             render();
@@ -774,7 +758,7 @@
                 <div class="min-w-0">
                   <h1 class="font-logo text-base lg:text-lg font-bold truncate">${activeNav.icon} ${esc(activeNav.label)}</h1>
                   <p class="text-[11px] truncate ${state.liveMode ? (state.dirty ? 'text-amber-300 font-semibold' : 'text-emerald-300') : 'text-slate-400'}">
-                    ${state.liveMode ? (state.dirty ? '● সেভ বাকি আছে — ডানদিকে Publish Live চাপুন' : '● Live Connected' + (state.lastSync ? ' (' + state.lastSync + ')' : '')) : '● অফলাইন / ডেমো মোড (লাইভে সেভ হবে না)'}
+                    ${state.liveMode ? (state.dirty ? '● Unsaved changes — click Publish Live' : '● Live Connected' + (state.lastSync ? ' (' + state.lastSync + ')' : '')) : '● Not connected'}
                   </p>
                 </div>
               </div>
@@ -1641,7 +1625,7 @@
           </form>
 
           <form id="pinForm" class="card rounded-2xl p-4 space-y-3">
-            <h2 class="text-xs font-bold uppercase tracking-wider text-cyan-400">${state.liveMode ? 'Change Live Admin Password (Google Server)' : 'Change Offline Demo PIN'}</h2>
+            <h2 class="text-xs font-bold uppercase tracking-wider text-cyan-400">${state.liveMode ? 'Change Admin Password' : 'Change Admin Password'}</h2>
             ${state.liveMode ? `
               <div class="grid sm:grid-cols-3 gap-2">
                 <input id="curPassInp" type="password" placeholder="বর্তমান পাসওয়ার্ড" class="input-ui rounded-xl px-3 py-2 text-xs" />
@@ -1649,7 +1633,7 @@
                 <input id="cfmPassInp" type="password" placeholder="নতুন পাসওয়ার্ড আবার লিখুন" class="input-ui rounded-xl px-3 py-2 text-xs" />
               </div>
               <button type="submit" class="btn-primary rounded-xl px-4 py-2 text-xs font-bold">Change Live Password</button>
-              <p class="text-[11px] text-emerald-300/90">এটি সরাসরি আপনার Google Apps Script (apps-script.gs)-এর changePassword অ্যাকশন কল করে পাসওয়ার্ড আপডেট করবে।</p>
+              <p class="text-[11px] text-emerald-300/90">Updates your server password immediately.</p>
             ` : `
               <div class="flex gap-2">
                 <input id="newPinInp" type="password" inputmode="numeric" placeholder="New PIN (min 4 digits)" class="input-ui flex-1 rounded-xl px-3 py-2 text-xs" />
@@ -1705,7 +1689,7 @@
               document.getElementById('cfmPassInp').value = '';
               toast('✅ লাইভ অ্যাডমিন পাসওয়ার্ড পরিবর্তন হয়েছে!');
             } else {
-              toast('❌ পাসওয়ার্ড বদলানো যায়নি: ' + ((res && (res.error || res.message)) || 'apps-script.gs-এ changePassword যোগ করা আছে কি না চেক করুন'));
+              toast('❌ পাসওয়ার্ড বদলানো যায়নি: ' + ((res && (res.error || res.message)) || 'Unable to update password.'));
             }
           } catch (err) {
             toast('❌ সার্ভার কানেক্ট হয়নি: ' + (err.message || 'Network error'));
