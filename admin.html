@@ -398,6 +398,8 @@
       const findPay = (id) => (store.paymentMethods || []).find(m => String(m.id || '').toLowerCase() === id.toLowerCase()) || {};
       return {
         ...store.branding,
+        name: store.branding.siteName || 'GameTopUp BD',
+        logo: store.branding.logoUrl || '',
         notice: store.notice,
         noticeEnabled: store.noticeEnabled,
         noticeBg: store.noticeBg,
