@@ -81,6 +81,7 @@
   <div id="toast" class="fixed top-4 right-4 z-50 pointer-events-none opacity-0 transition-all duration-200 px-4 py-2.5 rounded-xl bg-slate-900 border border-cyan-500/40 text-xs font-semibold text-cyan-100 shadow-2xl"></div>
 
   <script>
+    // ---- Default A-to-Z Store Schema ----
     const THEME_PRESETS = [
       {
         name: 'Dark Cyber',
@@ -165,7 +166,7 @@
         colors: { ...THEME_PRESETS[0].colors }
       },
       orderSettings: {
-        orderEndpoint: '',
+        orderEndpoint: (typeof window !== 'undefined' && window.SITE && window.SITE.orderEndpoint) ? window.SITE.orderEndpoint : 'https://script.google.com/macros/s/AKfycbwgMJK-4xy2Q7xFzBHqCdPS_spaBpp4vGJ6RN6Uo4QvfqdRQ31GakAR7FdPcxCK3KMV/exec',
         minOrder: 10,
         maxOrder: 50000,
         autoUppercaseTrx: true,
@@ -341,8 +342,9 @@
       } catch (e) {}
       return clone(DEFAULT_STORE);
     }
-    function saveStore() {
+    function saveStore(silent) {
       try { localStorage.setItem(STORE_KEY, JSON.stringify(state.store)); } catch (e) {}
+      if (!silent) state.dirty = true;
     }
     function loadOrders() {
       try { const raw = localStorage.getItem(ORDERS_KEY); return raw ? JSON.parse(raw) : []; } catch (e) { return []; }
@@ -357,12 +359,205 @@
       try { localStorage.setItem(PIN_KEY, p); } catch (e) {}
     }
 
+    const DEFAULT_LIVE_EP = 'https://script.google.com/macros/s/AKfycbwgMJK-4xy2Q7xFzBHqCdPS_spaBpp4vGJ6RN6Uo4QvfqdRQ31GakAR7FdPcxCK3KMV/exec';
+    const PASS_SESSION_KEY = 'adm_pass';
+
+    function getEndpoint() {
+      const fromStore = (state && state.store && state.store.orderSettings && state.store.orderSettings.orderEndpoint || '').trim();
+      const fromSite = (typeof window !== 'undefined' && window.SITE && window.SITE.orderEndpoint || '').trim();
+      return fromStore || fromSite || DEFAULT_LIVE_EP;
+    }
+
+    function getSessionPass() {
+      try { return sessionStorage.getItem(PASS_SESSION_KEY) || ''; } catch (e) { return ''; }
+    }
+    function setSessionPass(p) {
+      try { if (p) sessionStorage.setItem(PASS_SESSION_KEY, p); else sessionStorage.removeItem(PASS_SESSION_KEY); } catch (e) {}
+    }
+
+    async function apiGet(params) {
+      const ep = getEndpoint();
+      const qs = new URLSearchParams(params).toString();
+      const res = await fetch(ep + (ep.includes('?') ? '&' : '?') + qs, { method: 'GET' });
+      const txt = await res.text();
+      try { return JSON.parse(txt); } catch (e) { throw new Error('সার্ভার থেকে সঠিক JSON পাওয়া যায়নি'); }
+    }
+
+    async function apiPost(body) {
+      const ep = getEndpoint();
+      const res = await fetch(ep, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain' },
+        body: JSON.stringify(body)
+      });
+      const txt = await res.text();
+      try { return JSON.parse(txt); } catch (e) { throw new Error('সার্ভার থেকে সঠিক JSON পাওয়া যায়নি'); }
+    }
+
+    function buildCompatSettings(store) {
+      const findPay = (id) => (store.paymentMethods || []).find(m => String(m.id || '').toLowerCase() === id.toLowerCase()) || {};
+      return {
+        ...store.branding,
+        notice: store.notice,
+        noticeEnabled: store.noticeEnabled,
+        noticeBg: store.noticeBg,
+        popup: store.popup,
+        theme: store.theme,
+        orderSettings: store.orderSettings,
+        paymentMethods: store.paymentMethods,
+        coupons: store.coupons,
+        pages: store.pages,
+        banners: store.banners,
+        slides: store.banners,
+        bkash: findPay('bKash').number || '',
+        nagad: findPay('Nagad').number || '',
+        rocket: findPay('Rocket').number || ''
+      };
+    }
+
+    function applyLiveStore(liveStore) {
+      if (!liveStore || typeof liveStore !== 'object') return;
+      const merged = clone(state.store);
+      if (Array.isArray(liveStore.categories) && liveStore.categories.length) {
+        merged.categories = liveStore.categories;
+      }
+      if (Array.isArray(liveStore.sections) && liveStore.sections.length) {
+        merged.sections = liveStore.sections;
+      }
+      if (liveStore.settings && typeof liveStore.settings === 'object') {
+        const s = liveStore.settings;
+        if (s.theme) merged.theme = { ...merged.theme, ...s.theme, colors: { ...merged.theme.colors, ...(s.theme.colors || {}) } };
+        if (s.popup) merged.popup = { ...merged.popup, ...s.popup };
+        if (s.orderSettings) merged.orderSettings = { ...merged.orderSettings, ...s.orderSettings };
+        if (s.pages) merged.pages = { ...merged.pages, ...s.pages };
+        if (Array.isArray(s.paymentMethods)) merged.paymentMethods = s.paymentMethods;
+        if (Array.isArray(s.coupons)) merged.coupons = s.coupons;
+        if (Array.isArray(s.banners)) merged.banners = s.banners;
+        else if (Array.isArray(s.slides)) merged.banners = s.slides;
+        if (typeof s.notice === 'string') merged.notice = s.notice;
+        if (typeof s.noticeEnabled === 'boolean') merged.noticeEnabled = s.noticeEnabled;
+        if (typeof s.noticeBg === 'string') merged.noticeBg = s.noticeBg;
+        ['siteName','tagline','logoEmoji','logoUrl','whatsapp','phone','email','facebook','telegram','discord','address','footerText','maintenanceMode','maintenanceMsg'].forEach(k => {
+          if (s[k] !== undefined) merged.branding[k] = s[k];
+        });
+        ['bKash','Nagad','Rocket'].forEach(id => {
+          const flatKey = id.toLowerCase();
+          if (s[flatKey]) {
+            const pm = merged.paymentMethods.find(m => String(m.id || '').toLowerCase() === flatKey);
+            if (pm) pm.number = s[flatKey];
+          }
+        });
+      }
+      state.store = mergeDefaults(merged);
+      if (state.store.categories.length && !state.store.categories.find(c => c.slug === state.editSlug)) {
+        state.editSlug = state.store.categories[0].slug;
+      }
+      saveStore(true);
+    }
+
+    function normalizeLiveOrders(arr) {
+      if (!Array.isArray(arr)) return [];
+      return arr.map(o => ({
+        id: o.id || o.orderId || o.ID || '',
+        time: o.time || o.date || o.createdAt || o.Time || '',
+        game: o.game || o.Game || '',
+        pkg: o.pkg || o.package || o.Package || '',
+        price: Number(o.price || o.amount || o.Price || 0),
+        playerId: o.playerId || o.uid || o.UID || '',
+        name: o.name || o.customer || o.Name || '',
+        phone: o.phone || o.mobile || o.Phone || '',
+        payment: o.payment || o.method || o.Payment || '',
+        trxId: o.trxId || o.trx || o.TrxID || '',
+        status: o.status || o.Status || 'Pending',
+        note: o.note || o.Note || '',
+        icon: o.icon || '🎮'
+      }));
+    }
+
+    async function loadFromLive(showMsg = true) {
+      try {
+        state.syncing = true;
+        if (state.unlocked) render();
+        const pass = state.adminPass || getSessionPass();
+        const storeRes = await apiGet({ action: 'store' });
+        if (storeRes && storeRes.ok && storeRes.store) {
+          applyLiveStore(storeRes.store);
+        }
+        if (pass) {
+          const ordRes = await apiGet({ action: 'orders', pass });
+          if (ordRes && ordRes.ok) {
+            state.orders = normalizeLiveOrders(ordRes.orders);
+            saveOrders();
+            state.liveMode = true;
+          }
+        }
+        state.dirty = false;
+        state.lastSync = new Date().toLocaleTimeString();
+        if (showMsg) toast('লাইভ ওয়েবসাইট থেকে ডেটা লোড হয়েছে!');
+      } catch (e) {
+        if (showMsg) toast('লাইভ লোড হয়নি: ' + (e.message || 'Network error'));
+      } finally {
+        state.syncing = false;
+        render();
+      }
+    }
+
+    async function publishToLive() {
+      const pass = state.adminPass || getSessionPass();
+      if (!pass) {
+        toast('আগে লাইভ অ্যাডমিন পাসওয়ার্ড দিয়ে লগইন করুন!');
+        return;
+      }
+      try {
+        state.syncing = true;
+        render();
+        const res = await apiPost({
+          action: 'saveStore',
+          pass,
+          categories: state.store.categories,
+          sections: state.store.sections,
+          settings: buildCompatSettings(state.store)
+        });
+        if (res && res.ok) {
+          state.dirty = false;
+          state.liveMode = true;
+          state.lastSync = new Date().toLocaleTimeString();
+          toast('✅ লাইভ ওয়েবসাইটে সেভ ও পাবলিশ হয়ে গেছে!');
+        } else {
+          toast('❌ সেভ ব্যর্থ: ' + ((res && (res.error || res.message)) || 'পাসওয়ার্ড বা সার্ভার চেক করুন'));
+        }
+      } catch (e) {
+        toast('❌ সার্ভার কানেক্ট হয়নি: ' + (e.message || 'Network error'));
+      } finally {
+        state.syncing = false;
+        render();
+      }
+    }
+
+    async function pushOrderUpdate(o) {
+      const pass = state.adminPass || getSessionPass();
+      if (!pass || !state.liveMode) return;
+      try {
+        const res = await apiPost({ action: 'updateOrder', pass, id: o.id, status: o.status, note: o.note || '' });
+        if (res && res.ok) toast('✅ অর্ডার সার্ভারে আপডেট হয়েছে!');
+        else toast('❌ অর্ডার আপডেট হয়নি: ' + ((res && res.error) || 'Error'));
+      } catch (e) {
+        toast('❌ অর্ডার সিঙ্ক ব্যর্থ');
+      }
+    }
+
     const state = {
       unlocked: false,
+      liveMode: false,
+      adminPass: getSessionPass(),
+      syncing: false,
+      dirty: false,
+      lastSync: '',
       pinInput: '',
+      loginError: '',
       tab: 'dashboard',
       mobileNavOpen: false,
-      editSlug: 'free-fire',
+      editSlug: 'clash-of-clans',
       orderSearch: '',
       orderFilter: 'ALL',
       activePageKey: 'about',
@@ -470,6 +665,7 @@
       setTimeout(() => URL.revokeObjectURL(url), 500);
     }
 
+    // ---- Main Render ----
     function render() {
       const root = document.getElementById('root');
       if (!state.unlocked) {
@@ -482,25 +678,63 @@
                 <p class="text-xs text-slate-400 mt-1">A-to-Z Full Website & App Control Suite</p>
               </div>
               <form id="loginForm" class="space-y-3 text-left">
-                <label class="block text-xs text-slate-300">Admin PIN <span class="text-cyan-400">(Default: 1234)</span></label>
-                <input id="pinField" type="password" inputmode="numeric" value="${esc(state.pinInput)}" placeholder="••••" class="input-ui w-full rounded-xl px-4 py-3 text-center text-lg tracking-[0.4em]" />
-                <div id="pinErr" class="hidden text-xs text-rose-400 text-center">ভুল PIN! Default হলো 1234।</div>
-                <button type="submit" class="w-full btn-primary rounded-xl py-3 text-sm font-bold">Unlock Full Admin Panel</button>
+                <label class="block text-xs text-slate-300">Admin Password <span class="text-cyan-400">(Google Sheets / apps-script.gs)</span></label>
+                <input id="pinField" type="password" value="${esc(state.pinInput)}" placeholder="আপনার অ্যাডমিন পাসওয়ার্ড দিন" class="input-ui w-full rounded-xl px-4 py-3 text-center text-sm" />
+                <div id="pinErr" class="${state.loginError ? '' : 'hidden'} text-xs text-rose-400 text-center">${esc(state.loginError || 'ভুল পাসওয়ার্ড!')}</div>
+                <button id="loginBtn" type="submit" class="w-full btn-primary rounded-xl py-3 text-sm font-bold">${state.syncing ? 'যাচাই হচ্ছে...' : 'লগইন ও লাইভ ডেটা লোড করুন'}</button>
               </form>
-              <p class="text-[11px] text-amber-300/90 leading-relaxed">নোট: লাইভ সাইটে অবশ্যই সার্ভার (Firebase Auth / Apps Script) থেকে অ্যাডমিন পাসওয়ার্ড যাচাই করবেন।</p>
+              <button id="demoLoginBtn" type="button" class="w-full rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 py-2 text-[11px] text-slate-300">অফলাইন প্রিভিউ / ডেমো মোডে ঢুকুন</button>
+              <p class="text-[11px] text-emerald-300/90 leading-relaxed">লগইন করলেই Google Sheets (apps-script.gs) থেকে লাইভ প্রাইস, স্লাইডার ও অর্ডার লোড হবে।</p>
             </div>
           </div>
         `;
         document.getElementById('pinField').addEventListener('input', e => state.pinInput = e.target.value);
-        document.getElementById('loginForm').addEventListener('submit', e => {
+        document.getElementById('demoLoginBtn').addEventListener('click', () => {
+          state.unlocked = true;
+          state.liveMode = false;
+          state.loginError = '';
+          toast('ডেমো/অফলাইন মোডে খোলা হয়েছে (লাইভে সেভ হবে না)');
+          render();
+        });
+        document.getElementById('loginForm').addEventListener('submit', async e => {
           e.preventDefault();
-          if (state.pinInput.trim() === getPin()) {
-            state.unlocked = true;
-            state.pinInput = '';
-            toast('Admin Panel unlocked!');
+          const pass = state.pinInput.trim();
+          if (!pass) { state.loginError = 'পাসওয়ার্ড লিখুন'; render(); return; }
+          state.syncing = true;
+          state.loginError = '';
+          render();
+          try {
+            const ordRes = await apiGet({ action: 'orders', pass });
+            if (ordRes && ordRes.ok) {
+              state.adminPass = pass;
+              setSessionPass(pass);
+              state.orders = normalizeLiveOrders(ordRes.orders);
+              saveOrders();
+              const storeRes = await apiGet({ action: 'store' });
+              if (storeRes && storeRes.ok && storeRes.store) {
+                applyLiveStore(storeRes.store);
+              }
+              state.unlocked = true;
+              state.liveMode = true;
+              state.dirty = false;
+              state.pinInput = '';
+              state.lastSync = new Date().toLocaleTimeString();
+              toast('✅ লাইভ অ্যাডমিন প্যানেল কানেক্ট হয়েছে!');
+            } else {
+              state.loginError = 'ভুল অ্যাডমিন পাসওয়ার্ড! (apps-script.gs-এর ADMIN_PASS দিন)';
+            }
+          } catch (err) {
+            if (pass === getPin()) {
+              state.unlocked = true;
+              state.liveMode = false;
+              state.pinInput = '';
+              toast('সার্ভার কানেক্ট হয়নি — অফলাইন ডেমো মোডে খোলা হলো');
+            } else {
+              state.loginError = 'সার্ভার কানেক্ট হয়নি। ইন্টারনেট বা ডেমো বাটন চেক করুন।';
+            }
+          } finally {
+            state.syncing = false;
             render();
-          } else {
-            document.getElementById('pinErr').classList.remove('hidden');
           }
         });
         return;
@@ -511,6 +745,7 @@
 
       root.innerHTML = `
         <div class="min-h-screen flex flex-col lg:flex-row">
+          <!-- Sidebar (Desktop) -->
           <aside class="hidden lg:flex lg:flex-col lg:w-64 lg:shrink-0 panel border-r min-h-screen p-4 sticky top-0 h-screen overflow-y-auto">
             <div class="flex items-center gap-2.5 px-2 pb-4 mb-3 border-b border-white/10">
               <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-rose-500 to-purple-600 flex items-center justify-center text-lg shrink-0">🛡️</div>
@@ -530,21 +765,28 @@
             <button id="lockDeskBtn" type="button" class="mt-4 w-full rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 py-2.5 text-xs font-semibold text-slate-300">🔒 Lock Admin</button>
           </aside>
 
+          <!-- Main Area -->
           <div class="flex-1 min-w-0 flex flex-col">
+            <!-- Top Bar -->
             <header class="sticky top-0 z-30 panel border-b px-4 py-3 flex items-center justify-between gap-3">
               <div class="flex items-center gap-2.5 min-w-0">
                 <button id="mobMenuBtn" type="button" class="lg:hidden w-9 h-9 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center text-base">☰</button>
                 <div class="min-w-0">
                   <h1 class="font-logo text-base lg:text-lg font-bold truncate">${activeNav.icon} ${esc(activeNav.label)}</h1>
-                  <p class="text-[11px] text-slate-400 truncate">সব পরিবর্তন অটো-সেভ হয় এই ডিভাইসে</p>
+                  <p class="text-[11px] truncate ${state.liveMode ? (state.dirty ? 'text-amber-300 font-semibold' : 'text-emerald-300') : 'text-slate-400'}">
+                    ${state.liveMode ? (state.dirty ? '● সেভ বাকি আছে — ডানদিকে Publish Live চাপুন' : '● Live Connected' + (state.lastSync ? ' (' + state.lastSync + ')' : '')) : '● অফলাইন / ডেমো মোড (লাইভে সেভ হবে না)'}
+                  </p>
                 </div>
               </div>
               <div class="flex items-center gap-2 shrink-0">
-                <button id="quickExportBtn" type="button" class="hidden sm:inline-flex rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/30 px-3 py-2 text-xs font-semibold text-cyan-200">⬇ Export JSON</button>
-                <button id="lockTopBtn" type="button" class="lg:hidden rounded-xl bg-white/5 border border-white/10 px-3 py-2 text-xs font-semibold text-slate-300">Lock</button>
+                <button id="syncLiveBtn" type="button" class="hidden sm:inline-flex rounded-xl bg-white/5 hover:bg-white/10 border border-white/15 px-3 py-2 text-xs font-semibold text-slate-200" ${state.syncing ? 'disabled' : ''}>🔄 Refresh</button>
+                <button id="publishLiveBtn" type="button" class="rounded-xl ${state.dirty ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 shadow-lg shadow-emerald-500/30' : 'bg-emerald-600/80 hover:bg-emerald-500 text-white'} px-3.5 py-2 text-xs font-bold whitespace-nowrap" ${state.syncing ? 'disabled' : ''}>${state.syncing ? '⏳ Saving...' : '☁️ Publish Live'}</button>
+                <button id="quickExportBtn" type="button" class="hidden md:inline-flex rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/30 px-3 py-2 text-xs font-semibold text-cyan-200">⬇ JSON</button>
+                <button id="lockTopBtn" type="button" class="lg:hidden rounded-xl bg-white/5 border border-white/10 px-2.5 py-2 text-xs font-semibold text-slate-300">Lock</button>
               </div>
             </header>
 
+            <!-- Mobile Drawer -->
             ${state.mobileNavOpen ? `
               <div class="lg:hidden fixed inset-0 z-40 bg-black/70 backdrop-blur-sm" id="mobOverlay">
                 <div class="w-64 h-full panel border-r p-4 overflow-y-auto space-y-1">
@@ -575,7 +817,7 @@
           render();
         });
       });
-      const lockFn = () => { state.unlocked = false; render(); };
+      const lockFn = () => { state.unlocked = false; state.liveMode = false; state.adminPass = ''; setSessionPass(''); state.mobileNavOpen = false; render(); };
       const lb = document.getElementById('lockDeskBtn');
       const lt = document.getElementById('lockTopBtn');
       if (lb) lb.addEventListener('click', lockFn);
@@ -586,6 +828,10 @@
       if (mc) mc.addEventListener('click', () => { state.mobileNavOpen = false; render(); });
       const mo = document.getElementById('mobOverlay');
       if (mo) mo.addEventListener('click', e => { if (e.target === mo) { state.mobileNavOpen = false; render(); } });
+      const pl = document.getElementById('publishLiveBtn');
+      if (pl) pl.addEventListener('click', () => publishToLive());
+      const sl = document.getElementById('syncLiveBtn');
+      if (sl) sl.addEventListener('click', () => loadFromLive(true));
       const qe = document.getElementById('quickExportBtn');
       if (qe) qe.addEventListener('click', () => {
         downloadFile('gametopup-config.json', JSON.stringify(state.store, null, 2), 'application/json');
@@ -608,6 +854,7 @@
       }
     }
 
+    // ---- 1. DASHBOARD ----
     function renderDashboard(el) {
       const totalPkgs = state.store.categories.reduce((a, c) => a + c.items.length, 0);
       const pending = state.orders.filter(o => o.status === 'Pending').length;
@@ -682,6 +929,7 @@
       });
     }
 
+    // ---- 2. ORDERS ----
     function renderOrders(el) {
       const q = state.orderSearch.trim().toLowerCase();
       const filtered = state.orders.filter(o => {
@@ -750,11 +998,11 @@
       el.querySelectorAll('[data-copy]').forEach(b => b.addEventListener('click', () => copyText(b.dataset.copy)));
       el.querySelectorAll('[data-ord-status]').forEach(s => s.addEventListener('change', e => {
         const i = Number(s.dataset.ordStatus);
-        if (state.orders[i]) { state.orders[i].status = e.target.value; saveOrders(); toast('Status updated!'); render(); }
+        if (state.orders[i]) { state.orders[i].status = e.target.value; saveOrders(); pushOrderUpdate(state.orders[i]); toast('Status updated!'); render(); }
       }));
       el.querySelectorAll('[data-ord-note]').forEach(inp => inp.addEventListener('change', e => {
         const i = Number(inp.dataset.ordNote);
-        if (state.orders[i]) { state.orders[i].note = e.target.value.trim(); saveOrders(); toast('Note saved!'); }
+        if (state.orders[i]) { state.orders[i].note = e.target.value.trim(); saveOrders(); pushOrderUpdate(state.orders[i]); toast('Note saved!'); }
       }));
       el.querySelectorAll('[data-del-ord]').forEach(btn => btn.addEventListener('click', () => {
         const i = Number(btn.dataset.delOrd);
@@ -764,12 +1012,14 @@
       }));
     }
 
+    // ---- 3. GAMES & PRICES ----
     function renderGames(el) {
       if (!getCat(state.editSlug) && state.store.categories.length) state.editSlug = state.store.categories[0].slug;
       const g = getCat(state.editSlug);
 
       el.innerHTML = `
         <div class="space-y-4">
+          <!-- Add New Game -->
           <form id="newGameForm" class="card rounded-2xl p-4 space-y-3">
             <h2 class="text-xs font-bold uppercase tracking-wider text-cyan-400">+ নতুন গেম অ্যাড করুন</h2>
             <div class="grid sm:grid-cols-4 gap-2.5">
@@ -789,6 +1039,7 @@
             </div>
           </form>
 
+          <!-- Edit Existing Game -->
           <div class="card rounded-2xl p-4 space-y-3">
             <div class="flex flex-wrap gap-2 items-center justify-between">
               <select id="gamePick" class="input-ui flex-1 min-w-[180px] rounded-xl px-3 py-2.5 text-sm font-semibold">
@@ -937,6 +1188,7 @@
       });
     }
 
+    // ---- 4. SECTIONS MANAGER ----
     function renderSections(el) {
       el.innerHTML = `
         <div class="space-y-4">
@@ -984,6 +1236,7 @@
       }));
     }
 
+    // ---- 5. SLIDERS / BANNERS ----
     function renderSliders(el) {
       el.innerHTML = `
         <div class="space-y-4">
@@ -1058,6 +1311,7 @@
       }));
     }
 
+    // ---- 6. A-TO-Z THEME & COLORS STUDIO ----
     function renderTheme(el) {
       const th = state.store.theme;
       const c = th.colors;
@@ -1079,6 +1333,7 @@
 
       el.innerHTML = `
         <div class="space-y-4">
+          <!-- Presets -->
           <div class="card rounded-2xl p-4 space-y-3">
             <h2 class="text-xs font-bold uppercase tracking-wider text-cyan-400">One-Click Theme Presets</h2>
             <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
@@ -1095,6 +1350,7 @@
             </div>
           </div>
 
+          <!-- Live Mini Preview -->
           <div class="rounded-2xl p-5 border border-white/15 space-y-3" style="background: radial-gradient(circle at top, ${c.bgGlow}, ${c.bg}); color:${c.text}; font-family:'${esc(th.fontFamily)}', sans-serif;">
             <div class="text-[10px] uppercase tracking-wider font-bold" style="color:${c.accent}">Live Storefront Preview</div>
             <div class="p-4 flex items-center justify-between gap-3 border border-white/10" style="background:${c.card}; border-radius:${th.radius}px;">
@@ -1110,6 +1366,7 @@
             <button type="button" class="w-full py-2.5 text-xs font-bold text-white" style="background:linear-gradient(135deg, ${c.primary}, ${c.primary2}); border-radius:${th.radius}px;">Confirm Top-Up Order →</button>
           </div>
 
+          <!-- Corner-by-Corner Colors -->
           <div class="card rounded-2xl p-4 space-y-3">
             <h2 class="text-xs font-bold uppercase tracking-wider text-cyan-400">প্রতিটি অংশের কালার কন্ট্রোল</h2>
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
@@ -1162,6 +1419,7 @@
       document.getElementById('fontSelect').addEventListener('change', e => { state.store.theme.fontFamily = e.target.value; saveStore(); toast('Font updated'); renderTheme(el); });
     }
 
+    // ---- 7. PAYMENTS ----
     function renderPayments(el) {
       const os = state.store.orderSettings;
       el.innerHTML = `
@@ -1224,6 +1482,7 @@
       });
     }
 
+    // ---- 8. COUPONS ----
     function renderCoupons(el) {
       el.innerHTML = `
         <div class="space-y-4">
@@ -1266,6 +1525,7 @@
       el.querySelectorAll('[data-cp-del]').forEach(b => b.addEventListener('click', () => { state.store.coupons.splice(+b.dataset.cpDel, 1); saveStore(); render(); }));
     }
 
+    // ---- 9. BRANDING, NOTICE & POPUP ----
     function renderBranding(el) {
       const br = state.store.branding;
       const pp = state.store.popup;
@@ -1349,6 +1609,7 @@
       });
     }
 
+    // ---- 10. INFO PAGES ----
     function renderPages(el) {
       const pageLabels = { about: 'About Us', terms: 'Terms & Conditions', privacy: 'Privacy Policy', refund: 'Refund Policy' };
       el.innerHTML = `
@@ -1369,6 +1630,7 @@
       });
     }
 
+    // ---- 11. BACKEND SYNC, SECURITY & BACKUP ----
     function renderSystem(el) {
       el.innerHTML = `
         <div class="space-y-4">
@@ -1379,12 +1641,22 @@
           </form>
 
           <form id="pinForm" class="card rounded-2xl p-4 space-y-3">
-            <h2 class="text-xs font-bold uppercase tracking-wider text-cyan-400">Change Admin Demo PIN</h2>
-            <div class="flex gap-2">
-              <input id="newPinInp" type="password" inputmode="numeric" placeholder="New PIN (min 4 digits)" class="input-ui flex-1 rounded-xl px-3 py-2 text-xs" />
-              <button type="submit" class="btn-primary rounded-xl px-4 py-2 text-xs font-bold">Update PIN</button>
-            </div>
-            <p class="text-[11px] text-amber-300/90">লাইভ ওয়েবসাইটে আসল সিকিউরিটির জন্য Firebase Auth বা সার্ভার পাসওয়ার্ড ব্যবহার করবেন।</p>
+            <h2 class="text-xs font-bold uppercase tracking-wider text-cyan-400">${state.liveMode ? 'Change Live Admin Password (Google Server)' : 'Change Offline Demo PIN'}</h2>
+            ${state.liveMode ? `
+              <div class="grid sm:grid-cols-3 gap-2">
+                <input id="curPassInp" type="password" placeholder="বর্তমান পাসওয়ার্ড" class="input-ui rounded-xl px-3 py-2 text-xs" />
+                <input id="newPinInp" type="password" placeholder="নতুন পাসওয়ার্ড (কমপক্ষে ৬ অক্ষর)" class="input-ui rounded-xl px-3 py-2 text-xs" />
+                <input id="cfmPassInp" type="password" placeholder="নতুন পাসওয়ার্ড আবার লিখুন" class="input-ui rounded-xl px-3 py-2 text-xs" />
+              </div>
+              <button type="submit" class="btn-primary rounded-xl px-4 py-2 text-xs font-bold">Change Live Password</button>
+              <p class="text-[11px] text-emerald-300/90">এটি সরাসরি আপনার Google Apps Script (apps-script.gs)-এর changePassword অ্যাকশন কল করে পাসওয়ার্ড আপডেট করবে।</p>
+            ` : `
+              <div class="flex gap-2">
+                <input id="newPinInp" type="password" inputmode="numeric" placeholder="New PIN (min 4 digits)" class="input-ui flex-1 rounded-xl px-3 py-2 text-xs" />
+                <button type="submit" class="btn-primary rounded-xl px-4 py-2 text-xs font-bold">Update Demo PIN</button>
+              </div>
+              <p class="text-[11px] text-amber-300/90">লাইভ পাসওয়ার্ড বদলাতে আগে আপনার Google Server অ্যাডমিন পাসওয়ার্ড দিয়ে লগইন করুন।</p>
+            `}
           </form>
 
           <div class="card rounded-2xl p-4 space-y-3">
@@ -1414,11 +1686,35 @@
         state.store.orderSettings.orderEndpoint = document.getElementById('epInput').value.trim();
         saveStore(); toast('Backend URL saved!');
       });
-      document.getElementById('pinForm').addEventListener('submit', e => {
+      document.getElementById('pinForm').addEventListener('submit', async e => {
         e.preventDefault();
+        if (state.liveMode) {
+          const cur = (document.getElementById('curPassInp')?.value || '').trim();
+          const nw = (document.getElementById('newPinInp')?.value || '').trim();
+          const cfm = (document.getElementById('cfmPassInp')?.value || '').trim();
+          if (!cur) return toast('বর্তমান পাসওয়ার্ড লিখুন');
+          if (nw.length < 6) return toast('নতুন পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের দিন');
+          if (nw !== cfm) return toast('নতুন পাসওয়ার্ড দুটি মিলছে না!');
+          try {
+            const res = await apiPost({ action: 'changePassword', pass: cur, newPass: nw });
+            if (res && res.ok) {
+              state.adminPass = nw;
+              setSessionPass(nw);
+              document.getElementById('curPassInp').value = '';
+              document.getElementById('newPinInp').value = '';
+              document.getElementById('cfmPassInp').value = '';
+              toast('✅ লাইভ অ্যাডমিন পাসওয়ার্ড পরিবর্তন হয়েছে!');
+            } else {
+              toast('❌ পাসওয়ার্ড বদলানো যায়নি: ' + ((res && (res.error || res.message)) || 'apps-script.gs-এ changePassword যোগ করা আছে কি না চেক করুন'));
+            }
+          } catch (err) {
+            toast('❌ সার্ভার কানেক্ট হয়নি: ' + (err.message || 'Network error'));
+          }
+          return;
+        }
         const p = document.getElementById('newPinInp').value.trim();
         if (p.length < 4) return toast('কমপক্ষে ৪ ডিজিটের PIN দিন');
-        setPin(p); document.getElementById('newPinInp').value = ''; toast('Admin PIN updated!');
+        setPin(p); document.getElementById('newPinInp').value = ''; toast('Demo PIN updated!');
       });
       document.getElementById('expJsonBtn').addEventListener('click', () => {
         downloadFile('gametopup-config.json', JSON.stringify(state.store, null, 2), 'application/json');
