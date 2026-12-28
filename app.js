@@ -19,7 +19,7 @@
   const slugParam = new URLSearchParams(location.search).get("slug");
   const cat = C.find(c => c.slug === (B.cat || slugParam));
   const esc = s => String(s).replace(/[&<>"]/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[m]));
-  const IMG = (src, fb) => `<img src="${src}" alt="" onerror="this.remove()">${fb}`;
+  const IMG = (src, fb) => src ? `<img src="${src}" alt="" onerror="this.remove()">${fb}` : fb;
 
   // Toast Notification & Clipboard Helper
   const toastEl = document.createElement("div");
@@ -39,7 +39,7 @@
   document.title = (cat ? cat.title + " | " : B.info ? window.INFO[B.info].title + " | " : "") + S.name;
 
   // ---------- HEADER ----------
-  const logoHTML = `<img src="${S.logo}" alt="${esc(S.name)}" onerror="this.outerHTML='<b>${esc(S.name)}</b>'">`;
+  const logoHTML = `<img src="${S.logo || S.logoUrl || ''}" alt="${esc(S.name)}" onerror="this.outerHTML='<b>${esc(S.name)}</b>'">`;
   $("site-header").innerHTML = `
   <header><div class="wrap nav">
     <a href="index.html" class="logo">${logoHTML}</a>
@@ -98,6 +98,7 @@
     const tgLabel = (S.telegram && typeof S.telegram === "object" ? S.telegram.label : "Telegram") || "Telegram";
     const grpUrl = (S.group && typeof S.group === "object" ? S.group.url : S.group) || "#";
     const grpLabel = (S.group && typeof S.group === "object" ? S.group.label : "Join Group") || "Join Group";
+    const slides = (Array.isArray(S.slides) && S.slides.length ? S.slides : (Array.isArray(S.banners) ? S.banners : []));
     const hm = $("home");
     hm.innerHTML = `
     <div class="wrap">
@@ -105,9 +106,9 @@
      <div class="slider" id="slider">
        <button class="snav prev" id="sprev" aria-label="Previous">‹</button>
        <button class="snav next" id="snext" aria-label="Next">›</button>
-       ${S.slides.map((s, i) => `<div class="slide ${i ? '' : 'on'}"><div class="sfb"><h3>${esc(s.title || '')}</h3><p>${esc(s.text || '')}</p></div><img src="${s.image || s.imageUrl || ''}" alt="" onerror="this.remove()"></div>`).join("")}
+       ${slides.map((s, i) => `<div class="slide ${i ? '' : 'on'}"><div class="sfb"><h3>${esc(s.title || '')}</h3><p>${esc(s.text || '')}</p></div><img src="${s.imageUrl || s.image || ''}" alt="" onerror="this.remove()"></div>`).join("")}
      </div>
-     <div class="dots" id="dots">${S.slides.map((_, i) => `<i data-i="${i}" class="${i ? '' : 'on'}"></i>`).join("")}</div>
+     <div class="dots" id="dots">${slides.map((_, i) => `<i data-i="${i}" class="${i ? '' : 'on'}"></i>`).join("")}</div>
      <div class="quick" style="margin-top:22px">
        <a class="q" href="${tgUrl}" target="_blank"><div class="ci">✈</div><div><small>Support</small><b>${esc(tgLabel)}</b></div></a>
        <a class="q" href="${grpUrl}" target="_blank"><div class="ci">👥</div><div><small>Community</small><b>${esc(grpLabel)}</b></div></a>
@@ -118,7 +119,7 @@
       ${sec.slugs.map(sl => {
         const c = C.find(x => x.slug === sl);
         if (!c) return "";
-        return `<a class="tile" data-name="${esc(c.title.toLowerCase())}" href="${c.file}"><div class="im">${IMG(c.logo, c.icon)}</div><span>${esc(c.title)}</span><small>Instant Topup</small></a>`;
+        return `<a class="tile" data-name="${esc(c.title.toLowerCase())}" href="${c.file || ('game.html?slug=' + encodeURIComponent(c.slug))}"><div class="im">${IMG(c.imageUrl || c.logo, c.icon)}</div><span>${esc(c.title)}</span><small>Instant Topup</small></a>`;
       }).join("")}
      </div></div></section>`).join("")}</div>
     ${S.appLink ? `<section class="sec"><div class="wrap" style="text-align:center"><h2>Download Our Mobile App</h2><a class="btn" href="${S.appLink}" target="_blank">Download App</a></div></section>` : ""}`;
@@ -166,7 +167,7 @@
     let sel = null;
     $("main").innerHTML = `<div class="wrap">
      <div class="crumb"><a href="index.html">Home</a> / ${esc(cat.title)}</div>
-     <div class="gh"><div class="im">${IMG(cat.logo, cat.icon)}</div><div><h1>${esc(cat.title)}</h1><p>${esc(cat.desc)}</p></div></div>
+     <div class="gh"><div class="im">${IMG(cat.imageUrl || cat.logo, cat.icon)}</div><div><h1>${esc(cat.title)}</h1><p>${esc(cat.desc)}</p></div></div>
      <div class="cols">
       <div>
        <div class="card"><h3><b>1</b>${isPC ? "Game select korun" : "Package select korun"}</h3>
@@ -203,7 +204,7 @@
       if (!sel) { toast("⚠ Age ekta package select korun"); return; }
       if (!$("f-id").value.trim()) { toast(`⚠ ${cat.idLabel} dite hobe`); $("f-id").focus(); return; }
       sessionStorage.setItem("draft", JSON.stringify({
-        game: cat.title, file: cat.file, pkg: sel.name, price: sel.price,
+        game: cat.title, file: cat.file || ('game.html?slug=' + encodeURIComponent(cat.slug)), pkg: sel.name, price: sel.price,
         idLabel: cat.idLabel, playerId: $("f-id").value.trim()
       }));
       location.href = "order.html";
