@@ -94,6 +94,10 @@
 
   // ---------- HOME ----------
   if (B.page === "home") {
+    const tgUrl = (S.telegram && typeof S.telegram === "object" ? S.telegram.url : S.telegram) || "#";
+    const tgLabel = (S.telegram && typeof S.telegram === "object" ? S.telegram.label : "Telegram") || "Telegram";
+    const grpUrl = (S.group && typeof S.group === "object" ? S.group.url : S.group) || "#";
+    const grpLabel = (S.group && typeof S.group === "object" ? S.group.label : "Join Group") || "Join Group";
     const hm = $("home");
     hm.innerHTML = `
     <div class="wrap">
@@ -101,12 +105,12 @@
      <div class="slider" id="slider">
        <button class="snav prev" id="sprev" aria-label="Previous">‹</button>
        <button class="snav next" id="snext" aria-label="Next">›</button>
-       ${S.slides.map((s, i) => `<div class="slide ${i ? '' : 'on'}"><div class="sfb"><h3>${esc(s.title || '')}</h3><p>${esc(s.text || '')}</p></div><img src="${s.image}" alt="" onerror="this.remove()"></div>`).join("")}
+       ${S.slides.map((s, i) => `<div class="slide ${i ? '' : 'on'}"><div class="sfb"><h3>${esc(s.title || '')}</h3><p>${esc(s.text || '')}</p></div><img src="${s.image || s.imageUrl || ''}" alt="" onerror="this.remove()"></div>`).join("")}
      </div>
      <div class="dots" id="dots">${S.slides.map((_, i) => `<i data-i="${i}" class="${i ? '' : 'on'}"></i>`).join("")}</div>
      <div class="quick" style="margin-top:22px">
-       <a class="q" href="${S.telegram.url}" target="_blank"><div class="ci">✈</div><div><small>Support</small><b>${esc(S.telegram.label)}</b></div></a>
-       <a class="q" href="${S.group.url}" target="_blank"><div class="ci">👥</div><div><small>Community</small><b>${esc(S.group.label)}</b></div></a>
+       <a class="q" href="${tgUrl}" target="_blank"><div class="ci">✈</div><div><small>Support</small><b>${esc(tgLabel)}</b></div></a>
+       <a class="q" href="${grpUrl}" target="_blank"><div class="ci">👥</div><div><small>Community</small><b>${esc(grpLabel)}</b></div></a>
      </div>
     </div>
     <div id="games">${window.SECTIONS.map(sec => `
@@ -231,18 +235,21 @@
     try { d = JSON.parse(sessionStorage.getItem("draft")); } catch (e) {}
     if (!d) { location.href = "index.html"; return; }
     const methods = [["bKash", S.bkash], ["Nagad", S.nagad], ["Rocket", S.rocket]];
+    const orderNote = (S.orderSettings && S.orderSettings.orderNote)
+      ? S.orderSettings.orderNote
+      : "পেমেন্ট করার পর নিচে TrxID দিয়ে Place Order বাটনে ক্লিক করুন। ভেরিফাই হলেই টপ-আপ পাঠানো হবে।";
     $("main").innerHTML = `<div class="wrap">
      <div class="crumb"><a href="index.html">Home</a> / <a href="${esc(d.file || 'index.html')}">${esc(d.game)}</a> / Order</div>
      <div class="cols" id="oc">
       <div>
-       <div class="card"><h3><b>1</b>Apnar tothyo</h3>
-         <label>Apnar naam</label><input id="o-name" placeholder="Apnar naam likhun">
-         <label>Phone number</label><input id="o-phone" placeholder="01XXXXXXXXX" inputmode="numeric">
-         <label>Email Address (Order &amp; Complete updates paben)</label><input id="o-email" type="email" placeholder="example@gmail.com"></div>
-       <div class="card" style="margin-top:20px"><h3><b>2</b>Payment</h3>
+       <div class="card"><h3><b>1</b>আপনার তথ্য</h3>
+         <label>আপনার নাম</label><input id="o-name" placeholder="আপনার নাম লিখুন">
+         <label>ফোন নম্বর</label><input id="o-phone" placeholder="01XXXXXXXXX" inputmode="numeric">
+         <label>ইমেইল ঠিকানা (অর্ডার আপডেট পাবেন)</label><input id="o-email" type="email" placeholder="example@gmail.com"></div>
+       <div class="card" style="margin-top:20px"><h3><b>2</b>পেমেন্ট</h3>
          <div class="mth">${methods.map((m, i) => `<label class="mt"><input type="radio" name="m" value="${m[0]}" ${i ? '' : 'checked'}><span><b>${m[0]}</b><small>${esc(m[1])}</small></span></label>`).join("")}</div>
          <div class="sum" id="how"></div>
-         <label>Transaction ID (TrxID)</label><input id="o-trx" placeholder="e.g. 9K3L2M1N" style="text-transform:uppercase">
+         <label>ট্রানজেকশন আইডি (TrxID)</label><input id="o-trx" placeholder="যেমন: 9K3L2M1N" style="text-transform:uppercase">
        </div>
       </div>
       <div class="card sticky"><h3>Order Summary</h3>
@@ -253,20 +260,24 @@
           <div class="tot"><span>Total</span><b>৳${d.price}</b></div>
         </div>
         <button class="btn full" id="place">Confirm &amp; Place Order</button>
-        <p style="font-size:.78rem;color:var(--muted);margin-top:10px">Payment-er por TrxID diye Place Order e click korun. Verify hoye gele top-up pathano hobe.</p>
+        <p style="font-size:.78rem;color:var(--muted);margin-top:10px">${esc(orderNote)}</p>
       </div></div></div>`;
 
     const how = () => {
       const m = document.querySelector("input[name=m]:checked").value;
-      const fullNum = methods.find(x => x[0] === m)[1];
-      const pureNum = (fullNum.match(/01\d{9}/) || [fullNum])[0];
+      const pm = (Array.isArray(S.paymentMethods) ? S.paymentMethods : []).find(p => String(p.id || p.label || "").toLowerCase() === String(m).toLowerCase());
+      const fullNum = (pm && pm.number) ? `${pm.number}${pm.type ? ' (' + pm.type + ')' : ''}` : methods.find(x => x[0] === m)[1];
+      const pureNum = (String(fullNum).match(/01\d{9}/) || [fullNum])[0];
+      const actionTxt = (pm && /agent/i.test(pm.type || "")) ? "ক্যাশ আউট (Cash Out)" : "সেন্ড মানি (Send Money)";
+      const topLine = (pm && pm.topText) ? esc(pm.topText) : `<b>${esc(m)}</b> অ্যাপ থেকে <b>${actionTxt}</b> করুন:`;
+      const bottomLine = (pm && pm.instruction) ? esc(pm.instruction) : "টাকা পাঠিয়ে নিচে আপনার TrxID দিন।";
       $("how").innerHTML = `
-        <b>${m}</b> app theke <b>Send Money</b> korun:
+        ${topLine}
         <div class="copy-box">
-          <span>Number: <b style="color:var(--accent)">${esc(fullNum)}</b></span>
-          <button type="button" class="btn sm line" onclick="copyTxt('${esc(pureNum)}','Number copied')">Copy</button>
+          <span>নম্বর: <b style="color:var(--accent)">${esc(fullNum)}</b></span>
+          <button type="button" class="btn sm line" onclick="copyTxt('${esc(pureNum)}','নম্বর কপি হয়েছে')">Copy</button>
         </div>
-        Amount: <b>৳${d.price}</b> · Tarpor niche TrxID din.`;
+        পরিমাণ: <b>৳${d.price}</b> · ${bottomLine}`;
     };
     document.querySelectorAll("input[name=m]").forEach(r => r.onchange = how);
     how();
@@ -276,10 +287,10 @@
       const phone = $("o-phone").value.trim();
       const email = $("o-email").value.trim();
       const trx = $("o-trx").value.trim().toUpperCase();
-      if (!name) { toast("⚠ Apnar naam likhun"); $("o-name").focus(); return; }
-      if (!/^01\d{9}$/.test(phone)) { toast("⚠ Shothik phone number din (01XXXXXXXXX)"); $("o-phone").focus(); return; }
-      if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { toast("⚠ Shothik Email Address din"); $("o-email").focus(); return; }
-      if (trx.length < 6) { toast("⚠ Shothik Transaction ID din"); $("o-trx").focus(); return; }
+      if (!name) { toast("⚠ আপনার নাম লিখুন"); $("o-name").focus(); return; }
+      if (!/^01\d{9}$/.test(phone)) { toast("⚠ সঠিক ফোন নম্বর দিন (01XXXXXXXXX)"); $("o-phone").focus(); return; }
+      if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { toast("⚠ সঠিক ইমেইল ঠিকানা দিন"); $("o-email").focus(); return; }
+      if (trx.length < 6) { toast("⚠ সঠিক Transaction ID (TrxID) দিন"); $("o-trx").focus(); return; }
 
       const o = {
         id: newId(), type: "ORDER", game: d.game, pkg: d.pkg, price: d.price,
