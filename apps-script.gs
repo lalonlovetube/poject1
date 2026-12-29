@@ -1,335 +1,535 @@
-const ORDER_SHEET = 'Orders';
-const PAY_SHEET = 'Payments';
-const STORE_SHEET = 'StoreData';
-const SMS_SECRET = 'GAMETOPUP2026';
-const ADMIN_PASS = 'admin123';
+/**
+ * GAMESHOP — Google Apps Script Backend (Phase 1A: Hardened Payment & TrxID Protection)
+ *
+ * Script Properties REQUIRED (Project Settings -> Script Properties):
+ *   - ADMIN_PASS       : Admin password (min 8 chars recommended)
+ *   - SMS_SECRET       : Secret shared with SMS forwarder app
+ *   - ALLOWED_SENDERS  : Comma-separated exact SMS sender names (e.g. "NAGAD,16167")
+ *
+ * Never hardcode passwords, secrets, or tokens in this file.
+ * After updating this file, always deploy a new version:
+ *   Deploy > Manage deployments > Edit > New version
+ */
 
-const ORDER_HEADERS = [
-  'Order ID', 'Time', 'Type', 'Game', 'Package', 'Price',
-  'Player ID', 'Name', 'Phone', 'Payment', 'TrxID', 'Status', 'Note', 'Email'
-];
+var SHEET_ORDERS = 'Orders';
+var SHEET_PAYMENTS = 'Payments';
+var SHEET_STORE = 'StoreData';
 
-function getOrderSheet_() {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
-  let s = ss.getSheetByName(ORDER_SHEET);
-  if (!s) {
-    s = ss.insertSheet(ORDER_SHEET);
-    s.appendRow(ORDER_HEADERS);
-    s.setFrozenRows(1);
-  } else {
-    // পুরোনো শিটে Email কলাম না থাকলে একদম শেষে যোগ করে নেবে
-    const lastCol = Math.max(s.getLastColumn(), 1);
-    const hdr = s.getRange(1, 1, 1, lastCol).getValues()[0];
-    if (hdr.indexOf('Email') === -1) {
-      s.getRange(1, lastCol + 1).setValue('Email');
-    }
+var MAX_FAILED_PER_PHONE = 5;
+var MAX_FAILED_GLOBAL = 60;
+var RATE_LIMIT_SECONDS = 600; // 10 minutes
+
+function jsonOut(obj) {
+  return ContentService
+    .createTextOutput(JSON.stringify(obj))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+function getProps() {
+  return PropertiesService.getScriptProperties();
+}
+
+function getRequiredProp(key) {
+  var val = getProps().getProperty(key);
+  return val ? String(val).trim() : '';
+}
+
+function hasRequiredConfig() {
+  return Boolean(
+    getRequiredProp('ADMIN_PASS') &&
+    getRequiredProp('SMS_SECRET') &&
+    getRequiredProp('ALLOWED_SENDERS')
+  );
+}
+
+function safeCell(val) {
+  var s = val === null || val === undefined ? '' : String(val);
+  if (/^[=+\-@]/.test(s)) {
+    return "'" + s;
   }
   return s;
 }
 
-function getSheet_(name, headers) {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
-  let s = ss.getSheetByName(name);
-  if (!s) {
-    s = ss.insertSheet(name);
-    if (headers && headers.length) {
-      s.appendRow(headers);
-      s.setFrozenRows(1);
+function normalizeTrx(trx) {
+  return String(trx || '').trim().toUpperCase();
+}
+
+function isValidTrxFormat(trx) {
+  return /^[A-Z0-9]{6,15}$/.test(trx);
+}
+
+function isValidPhone(phone) {
+  return /^01\d{9}$/.test(String(phone || '').trim());
+}
+
+function isValidEmail(email) {
+  var e = String(email || '').trim();
+  if (!e) return true; // optional if blank
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
+}
+
+function getAllowedSenders() {
+  var raw = getRequiredProp('ALLOWED_SENDERS');
+  if (!raw) return [];
+  return raw.split(',').map(function(s) { return s.trim().toUpperCase(); }).filter(Boolean);
+}
+
+function isRateLimited(phone) {
+  var cache = CacheService.getScriptCache();
+  var gCount = parseInt(cache.get('fail_global') || '0', 10);
+  if (gCount >= MAX_FAILED_GLOBAL) {
+    return { limited: true, error: 'Too many failed attempts globally. Please try again later.' };
+  }
+  if (phone) {
+    var pCount = parseInt(cache.get('fail_phone_' + phone) || '0', 10);
+    if (pCount >= MAX_FAILED_PER_PHONE) {
+      return { limited: true, error: 'Too many failed TrxID attempts for this phone. Blocked for 10 minutes.' };
     }
   }
-  return s;
+  return { limited: false };
 }
 
-function jsonOut_(obj) {
-  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+function recordFailedAttempt(phone) {
+  var cache = CacheService.getScriptCache();
+  var gCount = parseInt(cache.get('fail_global') || '0', 10) + 1;
+  cache.put('fail_global', String(gCount), RATE_LIMIT_SECONDS);
+  if (phone) {
+    var pKey = 'fail_phone_' + phone;
+    var pCount = parseInt(cache.get(pKey) || '0', 10) + 1;
+    cache.put(pKey, String(pCount), RATE_LIMIT_SECONDS);
+  }
 }
 
-function parsePaymentSMS_(text) {
-  const clean = String(text || '').replace(/,/g, '');
-  const amtMatch = clean.match(/(?:Tk|BDT|received)\s*[:.]?\s*(\d+(?:\.\d+)?)/i);
-  const trxMatch = clean.match(/(?:TrxID|TxnId|Transaction ID)\s*[:.]?\s*([A-Z0-9]{6,15})/i);
-  return {
-    amount: amtMatch ? parseFloat(amtMatch[1]) : 0,
-    trx: trxMatch ? trxMatch[1].toUpperCase() : ''
-  };
-}
-
-function sendCustomerEmail_(toEmail, subject, body) {
-  const cleanEmail = String(toEmail || '').trim();
-  if (!cleanEmail || cleanEmail.indexOf('@') === -1) return false;
+function getStoreDataObject(ss) {
+  var sh = ss.getSheetByName(SHEET_STORE);
+  if (!sh) return null;
+  var raw = sh.getRange(1, 1).getValue();
+  if (!raw) return null;
   try {
-    MailApp.sendEmail({
-      to: cleanEmail,
-      subject: subject,
-      body: body
-    });
-    return true;
+    return JSON.parse(String(raw));
   } catch (err) {
-    return false;
+    return null;
   }
 }
 
-function doPost(e) {
-  if (!e || !e.postData) return jsonOut_({ ok: false, msg: 'No data received' });
-  let d;
-  try {
-    d = JSON.parse(e.postData.contents);
-  } catch (err) {
-    return jsonOut_({ ok: false, msg: 'Invalid JSON' });
+function findServerPackagePrice(storeObj, gameTitle, pkgName) {
+  if (!storeObj || !Array.isArray(storeObj.categories)) {
+    return { ok: false, error: 'StoreData has no prices configured. Please press Publish Live in the admin app.' };
   }
+  var gTarget = String(gameTitle || '').trim().toLowerCase();
+  var pTarget = String(pkgName || '').trim().toLowerCase();
+  var foundAnyPrice = false;
 
-  const paySh = getSheet_(PAY_SHEET, ['Time', 'Sender', 'TrxID', 'Amount', 'Used', 'Order ID', 'Raw SMS']);
-
-  // ১. ফোন থেকে SMS এলে তা Payments শিটে সেভ করা
-  if (d.action === 'sms') {
-    if (d.secret !== SMS_SECRET) return jsonOut_({ ok: false, msg: 'Unauthorized' });
-    const parsed = parsePaymentSMS_(d.message);
-    if (!parsed.trx || parsed.amount <= 0) {
-      return jsonOut_({ ok: false, msg: 'Valid TrxID or Amount not found in SMS' });
-    }
-    const rows = paySh.getDataRange().getValues();
-    for (let i = 1; i < rows.length; i++) {
-      if (String(rows[i][2]).toUpperCase() === parsed.trx) {
-        return jsonOut_({ ok: true, msg: 'Already recorded' });
-      }
-    }
-    paySh.appendRow([new Date(), d.sender || 'SMS', parsed.trx, parsed.amount, 'NO', '', d.message]);
-    return jsonOut_({ ok: true, trx: parsed.trx, amount: parsed.amount });
-  }
-
-  // ২. অ্যাডমিন প্যানেল থেকে অর্ডার স্ট্যাটাস আপডেট করা (Completed হলে কাস্টমারকে ইমেইল যাবে)
-  if (d.action === 'updateOrder') {
-    if (d.pass !== ADMIN_PASS) return jsonOut_({ ok: false, error: 'Unauthorized' });
-    const ordSh = getOrderSheet_();
-    const rows = ordSh.getDataRange().getValues();
-    const hdr = rows[0];
-    const stCol = hdr.indexOf('Status');
-    const ntCol = hdr.indexOf('Note');
-    const emCol = hdr.indexOf('Email');
-    const targetId = String(d.id || '').trim().toUpperCase();
-
-    for (let i = 1; i < rows.length; i++) {
-      if (String(rows[i][0]).trim().toUpperCase() === targetId) {
-        const prevStatus = String(rows[i][stCol] || '');
-        const newStatus = String(d.status || prevStatus);
-        const note = String(d.note || '');
-
-        ordSh.getRange(i + 1, stCol + 1).setValue(newStatus);
-        ordSh.getRange(i + 1, ntCol + 1).setValue(note);
-
-        if (newStatus === 'Completed' && prevStatus !== 'Completed') {
-          const customerEmail = emCol !== -1 ? rows[i][emCol] : '';
-          const completeBody =
-            `আসসালামু আলাইকুম ${rows[i][7]},\n\n` +
-            `আপনার অর্ডারটি সফলভাবে কমপ্লিট (Order Complete) করা হয়েছে! আমাদের সাথে থাকার জন্য ধন্যবাদ।\n\n` +
-            `--- অর্ডারের সাধারণ তথ্য ---\n` +
-            `Order ID: ${rows[i][0]}\n` +
-            `Game: ${rows[i][3]}\n` +
-            `Package: ${rows[i][4]}\n` +
-            `Player UID / ID: ${rows[i][6]}\n` +
-            `Phone Number: ${rows[i][8]}\n` +
-            `Payment Method: ${rows[i][9]}\n` +
-            `Transaction ID (TrxID): ${rows[i][10]}\n` +
-            `Amount: ৳${rows[i][5]}\n` +
-            `Status: Completed\n` +
-            (note ? `Note: ${note}\n` : '');
-
-          sendCustomerEmail_(customerEmail, 'Order Complete', completeBody);
+  for (var i = 0; i < storeObj.categories.length; i++) {
+    var cat = storeObj.categories[i];
+    if (!cat || cat.active === false) continue;
+    var items = cat.items || cat.games || [];
+    for (var j = 0; j < items.length; j++) {
+      var item = items[j];
+      if (!item) continue;
+      var itemTitle = String(item.title || item.name || '').trim().toLowerCase();
+      if (itemTitle === gTarget) {
+        if (item.stock === 'out_of_stock' || item.inStock === false) {
+          return { ok: false, error: 'This game/item is currently out of stock.' };
         }
-        return jsonOut_({ ok: true });
+        var pkgs = item.packages || item.options || [];
+        for (var k = 0; k < pkgs.length; k++) {
+          var pkg = pkgs[k];
+          if (!pkg) continue;
+          if (pkg.price !== undefined && pkg.price !== null && pkg.price !== '') {
+            foundAnyPrice = true;
+          }
+          var pName = String(pkg.name || pkg.title || '').trim().toLowerCase();
+          if (pName === pTarget) {
+            if (pkg.stock === 'out_of_stock' || pkg.inStock === false) {
+              return { ok: false, error: 'Selected package is out of stock.' };
+            }
+            var serverPrice = Number(pkg.price);
+            if (!isFinite(serverPrice) || serverPrice <= 0) {
+              return { ok: false, error: 'Invalid server price for selected package.' };
+            }
+            return { ok: true, price: serverPrice };
+          }
+        }
+        return { ok: false, error: 'Package not found for the selected game.' };
       }
-    }
-    return jsonOut_({ ok: false, error: 'Order not found' });
-  }
-
-  // ৩. অ্যাডমিন প্যানেল থেকে গেম, প্রাইস ও সেটিংস সেভ করা
-  if (d.action === 'saveStore') {
-    if (d.pass !== ADMIN_PASS) return jsonOut_({ ok: false, error: 'Unauthorized' });
-    const stSh = getSheet_(STORE_SHEET, ['Key', 'Value']);
-    const data = stSh.getDataRange().getValues();
-    const upsert = (key, val) => {
-      if (val === undefined) return;
-      const str = JSON.stringify(val);
-      for (let i = 1; i < data.length; i++) {
-        if (data[i][0] === key) {
-          stSh.getRange(i + 1, 2).setValue(str);
-          return;
+      if (Array.isArray(item.packages)) {
+        for (var m = 0; m < item.packages.length; m++) {
+          if (item.packages[m] && item.packages[m].price > 0) foundAnyPrice = true;
         }
       }
-      stSh.appendRow([key, str]);
+    }
+  }
+
+  if (!foundAnyPrice) {
+    return { ok: false, error: 'StoreData has no prices configured. Please press Publish Live in the admin app.' };
+  }
+  return { ok: false, error: 'Unknown game or package.' };
+}
+
+/**
+ * Parses incoming payment SMS.
+ * Currently ONLY Nagad is enabled (per user-provided sample).
+ * Other methods (bKash, Rocket) remain disabled until samples are provided.
+ */
+function parseIncomingPaymentSms(senderName, smsText) {
+  var allowed = getAllowedSenders();
+  var normalizedSender = String(senderName || '').trim().toUpperCase();
+  if (!normalizedSender || allowed.indexOf(normalizedSender) === -1) {
+    return { ok: false, error: 'Unauthorized SMS sender.' };
+  }
+
+  var text = String(smsText || '').replace(/\r\n/g, '\n').trim();
+  if (!text) {
+    return { ok: false, error: 'Empty SMS body.' };
+  }
+
+  // Reject outgoing / promo messages immediately
+  if (/(Send Money|Cash Out|Payment successful|You have sent|Recharge|Offer|Bonus|Discount)/i.test(text) &&
+      !/^Money Received\./i.test(text)) {
+    return { ok: false, error: 'SMS is not an incoming received-money message.' };
+  }
+
+  // Nagad "Money Received." multiline format:
+  // Money Received.
+  // Amount: Tk 950.00
+  // Sender: 01XXXXXXXXX
+  // Ref: N/A
+  // TxnID: XXXXXXXX
+  // Balance: Tk XXX.XX
+  // 20/09/2026 22:10
+  var isNagadReceived = /^Money Received\./i.test(text);
+  if (isNagadReceived) {
+    var amtMatch = text.match(/^Amount:\s*Tk\s*([0-9]+(?:\.[0-9]{1,2})?)/im);
+    var senderMatch = text.match(/^Sender:\s*(01\d{9})/im);
+    var trxMatch = text.match(/^TxnID:\s*([A-Za-z0-9]{8})\b/im);
+
+    if (!amtMatch || !trxMatch) {
+      return { ok: false, error: 'Nagad SMS missing Amount or valid 8-char TxnID.' };
+    }
+
+    var amount = Number(amtMatch[1]);
+    var trx = normalizeTrx(trxMatch[1]);
+    if (!isFinite(amount) || amount <= 0 || !isValidTrxFormat(trx)) {
+      return { ok: false, error: 'Invalid amount or TxnID parsed from Nagad SMS.' };
+    }
+
+    return {
+      ok: true,
+      method: 'Nagad',
+      amount: amount,
+      senderPhone: senderMatch ? senderMatch[1] : '',
+      trx: trx,
+      raw: text
     };
-    upsert('categories', d.categories);
-    upsert('sections', d.sections);
-    upsert('settings', d.settings);
-    return jsonOut_({ ok: true });
   }
 
-  // ৪. Used PC Game বিক্রির রিকোয়েস্ট
-  const ordSh = getOrderSheet_();
-  if (d.type === 'SELL') {
-    ordSh.appendRow([
-      d.id, new Date(), d.type, d.game, d.pkg, d.price,
-      d.playerId, d.name, d.phone, d.method, d.trx, 'Pending', 'Sell Request', d.email || ''
-    ]);
-    return jsonOut_({ ok: true });
+  return { ok: false, error: 'Unsupported SMS format. Only Nagad Money Received is currently enabled.' };
+}
+
+function handleGet(e) {
+  if (!hasRequiredConfig()) {
+    return jsonOut({ ok: false, error: 'Server is not configured. Missing Script Properties.' });
   }
 
-  // ৫. কাস্টমার অর্ডার ভেরিফিকেশন ও প্লেস করা
-  const inputTrx = String(d.trx || '').trim().toUpperCase();
-  const reqPrice = parseFloat(d.price) || 0;
-  const customerEmail = String(d.email || '').trim();
+  var params = (e && e.parameter) ? e.parameter : {};
+  var action = String(params.action || '').trim();
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
 
-  if (!inputTrx) {
-    return jsonOut_({ ok: false, msg: 'Transaction ID din!' });
+  if (action === 'store') {
+    var store = getStoreDataObject(ss);
+    return jsonOut({ ok: true, data: store || {} });
   }
 
-  const pRows = paySh.getDataRange().getValues();
-  let matchRowIndex = -1;
-  let paidAmount = 0;
-  let isUsed = false;
+  if (action === 'orders') {
+    var pass = String(params.pass || '');
+    if (pass !== getRequiredProp('ADMIN_PASS')) {
+      return jsonOut({ ok: false, error: 'Unauthorized' });
+    }
+    var sh = ss.getSheetByName(SHEET_ORDERS);
+    if (!sh) return jsonOut({ ok: true, orders: [] });
+    var rows = sh.getDataRange().getValues();
+    if (rows.length <= 1) return jsonOut({ ok: true, orders: [] });
+    var headers = rows[0];
+    var list = [];
+    for (var i = 1; i < rows.length; i++) {
+      var obj = {};
+      for (var c = 0; c < headers.length; c++) {
+        obj[String(headers[c])] = rows[i][c];
+      }
+      list.push(obj);
+    }
+    return jsonOut({ ok: true, orders: list });
+  }
 
-  for (let i = 1; i < pRows.length; i++) {
-    if (String(pRows[i][2]).trim().toUpperCase() === inputTrx) {
-      matchRowIndex = i + 1;
-      paidAmount = parseFloat(pRows[i][3]) || 0;
-      isUsed = String(pRows[i][4]).toUpperCase() === 'YES';
-      break;
+  if (params.id && !action) {
+    var targetId = String(params.id).trim();
+    var osh = ss.getSheetByName(SHEET_ORDERS);
+    if (!osh) return jsonOut({ ok: false, error: 'Order not found' });
+    var orows = osh.getDataRange().getValues();
+    var oheaders = orows[0] || [];
+    for (var r = 1; r < orows.length; r++) {
+      if (String(orows[r][0]).trim() === targetId) {
+        var found = {};
+        for (var k = 0; k < oheaders.length; k++) {
+          found[String(oheaders[k])] = orows[r][k];
+        }
+        return jsonOut({ ok: true, order: found });
+      }
+    }
+    return jsonOut({ ok: false, error: 'Order not found' });
+  }
+
+  if (action === 'placeOrder' && params.data) {
+    try {
+      var payload = JSON.parse(params.data);
+      return jsonOut(processOrderPlacement(ss, payload));
+    } catch (err) {
+      return jsonOut({ ok: false, error: 'Invalid order data JSON' });
     }
   }
 
-  if (matchRowIndex === -1) {
-    return jsonOut_({
-      ok: false,
-      msg: '❌ ভুল Transaction ID! এই TrxID-তে কোনো পেমেন্ট পাওয়া যায়নি। টাকা পাঠিয়ে থাকলে ১০ সেকেন্ড পর আবার চেষ্টা করুন।'
-    });
-  }
-
-  if (isUsed) {
-    return jsonOut_({
-      ok: false,
-      msg: '❌ এই Transaction ID আগেই একবার ব্যবহার করা হয়েছে!'
-    });
-  }
-
-  if (paidAmount < reqPrice) {
-    return jsonOut_({
-      ok: false,
-      msg: `❌ কম টাকা পাঠানো হয়েছে! প্যাকেজের দাম ৳${reqPrice}, কিন্তু আপনি পাঠিয়েছেন ৳${paidAmount}।`
-    });
-  }
-
-  paySh.getRange(matchRowIndex, 5).setValue('YES');
-  paySh.getRange(matchRowIndex, 6).setValue(d.id);
-
-  // কলাম হেডার অনুযায়ী ডাটা সেভ করা
-  const hdr = ordSh.getRange(1, 1, 1, ordSh.getLastColumn()).getValues()[0];
-  const rowMap = {
-    'Order ID': d.id,
-    'Time': new Date(),
-    'Type': d.type,
-    'Game': d.game,
-    'Package': d.pkg,
-    'Price': reqPrice,
-    'Player ID': d.playerId,
-    'Name': d.name,
-    'Phone': d.phone,
-    'Payment': d.method,
-    'TrxID': inputTrx,
-    'Status': 'Pending',
-    'Note': `Paid: ৳${paidAmount}`,
-    'Email': customerEmail
-  };
-  const newRow = hdr.map(h => rowMap[h] !== undefined ? rowMap[h] : '');
-  ordSh.appendRow(newRow);
-
-  // কাস্টমারের কাছে "Order Place Complete" হেডারে ইমেইল পাঠানো
-  const placeEmailBody =
-    `আসসালামু আলাইকুম ${d.name},\n\n` +
-    `আপনার অর্ডার প্লেস কমপ্লিট হয়েছে! অনুগ্রহ করে অর্ডারটি কমপ্লিট হওয়া পর্যন্ত অপেক্ষা করুন। অর্ডার কমপ্লিট হলে আপনাকে আরেকটি ইমেইলের মাধ্যমে জানিয়ে দেওয়া হবে।\n\n` +
-    `--- আপনার অর্ডারের বিস্তারিত তথ্য ---\n` +
-    `Order ID: ${d.id}\n` +
-    `Game: ${d.game}\n` +
-    `Package: ${d.pkg}\n` +
-    `Player UID / ID: ${d.playerId}\n` +
-    `Name: ${d.name}\n` +
-    `Phone Number: ${d.phone}\n` +
-    `Email: ${customerEmail}\n` +
-    `Payment Method: ${d.method}\n` +
-    `Transaction ID (TrxID): ${inputTrx}\n` +
-    `Amount Paid: ৳${paidAmount}\n` +
-    `Status: Pending (অপেক্ষা করুন)\n`;
-
-  const mailSent = sendCustomerEmail_(customerEmail, 'Order Place Complete', placeEmailBody);
-
-  try {
-    MailApp.sendEmail(
-      Session.getEffectiveUser().getEmail(),
-      `✅ New Order Placed: ${d.id} (${d.game})`,
-      `Order ID: ${d.id}\nGame: ${d.game}\nPackage: ${d.pkg}\nPrice: ৳${reqPrice} (Paid: ৳${paidAmount})\nPlayer ID: ${d.playerId}\nName: ${d.name}\nPhone: ${d.phone}\nEmail: ${customerEmail}\nMethod: ${d.method}\nTrxID: ${inputTrx}`
-    );
-  } catch (err) {}
-
-  return jsonOut_({ ok: true, status: 'Pending', mailSent: mailSent });
+  return jsonOut({ ok: false, error: 'Unknown GET action' });
 }
 
 function doGet(e) {
-  const p = (e && e.parameter) || {};
+  return handleGet(e);
+}
 
-  // অ্যাডমিন প্যানেলের জন্য সব অর্ডার লিস্ট
-  if (p.action === 'orders') {
-    if (p.pass !== ADMIN_PASS) return jsonOut_({ ok: false, error: 'Unauthorized' });
-    const rows = getOrderSheet_().getDataRange().getValues();
-    const hdr = rows[0];
-    const idx = name => hdr.indexOf(name);
-    const orders = [];
-    for (let i = rows.length - 1; i >= 1; i--) {
-      orders.push({
-        id: rows[i][idx('Order ID')],
-        time: rows[i][idx('Time')],
-        type: rows[i][idx('Type')],
-        game: rows[i][idx('Game')],
-        pkg: rows[i][idx('Package')],
-        price: rows[i][idx('Price')],
-        playerId: rows[i][idx('Player ID')],
-        name: rows[i][idx('Name')],
-        phone: rows[i][idx('Phone')],
-        email: idx('Email') !== -1 ? rows[i][idx('Email')] : '',
-        method: rows[i][idx('Payment')],
-        trx: rows[i][idx('TrxID')],
-        status: rows[i][idx('Status')],
-        note: rows[i][idx('Note')]
-      });
+function doPost(e) {
+  if (!hasRequiredConfig()) {
+    return jsonOut({ ok: false, error: 'Server is not configured. Missing Script Properties.' });
+  }
+
+  var body = {};
+  try {
+    body = JSON.parse((e && e.postData && e.postData.contents) ? e.postData.contents : '{}');
+  } catch (err) {
+    return jsonOut({ ok: false, error: 'Invalid JSON body' });
+  }
+
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var action = String(body.action || '').trim();
+
+  if (action === 'saveStore') {
+    if (String(body.pass || '') !== getRequiredProp('ADMIN_PASS')) {
+      return jsonOut({ ok: false, error: 'Unauthorized' });
     }
-    return jsonOut_({ ok: true, orders: orders });
+    var stSheet = ss.getSheetByName(SHEET_STORE);
+    if (!stSheet) stSheet = ss.insertSheet(SHEET_STORE);
+    stSheet.getRange(1, 1).setValue(JSON.stringify(body.data || body.store || {}));
+    SpreadsheetApp.flush();
+    return jsonOut({ ok: true, msg: 'Store data saved.' });
   }
 
-  // স্টোর ডাটা (গেম, প্রাইস, সেটিংস) লোড করা
-  if (p.action === 'store') {
-    const rows = getSheet_(STORE_SHEET, ['Key', 'Value']).getDataRange().getValues();
-    const store = {};
-    for (let i = 1; i < rows.length; i++) {
-      try { store[rows[i][0]] = JSON.parse(rows[i][1]); } catch (err) {}
+  if (action === 'updateOrder') {
+    if (String(body.pass || '') !== getRequiredProp('ADMIN_PASS')) {
+      return jsonOut({ ok: false, error: 'Unauthorized' });
     }
-    return jsonOut_({ ok: true, store: store });
+    var ordSheet = ss.getSheetByName(SHEET_ORDERS);
+    if (!ordSheet) return jsonOut({ ok: false, error: 'Orders sheet missing' });
+    var rows = ordSheet.getDataRange().getValues();
+    var targetId = String(body.id || '').trim();
+    for (var i = 1; i < rows.length; i++) {
+      if (String(rows[i][0]).trim() === targetId) {
+        if (body.status !== undefined) ordSheet.getRange(i + 1, 12).setValue(safeCell(body.status));
+        if (body.note !== undefined) ordSheet.getRange(i + 1, 13).setValue(safeCell(body.note));
+        SpreadsheetApp.flush();
+        return jsonOut({ ok: true, msg: 'Order updated.' });
+      }
+    }
+    return jsonOut({ ok: false, error: 'Order not found.' });
   }
 
-  // ওয়েবসাইট থেকে অর্ডার প্লেস রিকোয়েস্ট এলে
-  if (p.action === 'placeOrder' && p.data) {
-    return doPost({ postData: { contents: p.data } });
+  if (action === 'changePassword') {
+    var currentPass = String(body.pass || '');
+    var newPass = String(body.newPass || '');
+    if (currentPass !== getRequiredProp('ADMIN_PASS')) {
+      return jsonOut({ ok: false, error: 'Current password is incorrect.' });
+    }
+    if (newPass.length < 8) {
+      return jsonOut({ ok: false, error: 'New password must be at least 8 characters.' });
+    }
+    getProps().setProperty('ADMIN_PASS', newPass);
+    return jsonOut({ ok: true, changed: true, msg: 'Password updated.' });
   }
 
-  // অর্ডার ট্র্যাকিং স্ট্যাটাস
-  const id = String(p.id || '').trim().toUpperCase();
-  const r = getOrderSheet_().getDataRange().getValues();
-  const hdr = r[0];
-  const stCol = hdr.indexOf('Status');
-  const ntCol = hdr.indexOf('Note');
-  let out = { found: false };
-  for (let i = 1; i < r.length; i++) {
-    if (String(r[i][0]).toUpperCase() === id) {
-      out = { found: true, game: r[i][3], pkg: r[i][4], status: r[i][stCol], note: r[i][ntCol] };
-      break;
+  if (action === 'sms') {
+    if (String(body.secret || '') !== getRequiredProp('SMS_SECRET')) {
+      return jsonOut({ ok: false, error: 'Unauthorized SMS secret.' });
+    }
+    var parsed = parseIncomingPaymentSms(body.sender, body.message || body.text || body.sms);
+    if (!parsed.ok) {
+      return jsonOut({ ok: false, error: parsed.error });
+    }
+    var lock = LockService.getScriptLock();
+    lock.waitLock(10000);
+    try {
+      var pSheet = ss.getSheetByName(SHEET_PAYMENTS);
+      if (!pSheet) {
+        pSheet = ss.insertSheet(SHEET_PAYMENTS);
+        pSheet.appendRow(['TrxID', 'Method', 'Amount', 'SenderPhone', 'Used', 'OrderID', 'Time']);
+      }
+      var pRows = pSheet.getDataRange().getValues();
+      for (var r = 1; r < pRows.length; r++) {
+        if (normalizeTrx(pRows[r][0]) === parsed.trx) {
+          return jsonOut({ ok: true, duplicate: true, msg: 'TrxID already recorded.' });
+        }
+      }
+      pSheet.appendRow([
+        safeCell(parsed.trx),
+        safeCell(parsed.method),
+        parsed.amount,
+        safeCell(parsed.senderPhone),
+        'NO',
+        '',
+        new Date().toISOString()
+      ]);
+      SpreadsheetApp.flush();
+      return jsonOut({ ok: true, trx: parsed.trx, amount: parsed.amount, method: parsed.method });
+    } finally {
+      lock.releaseLock();
     }
   }
-  return jsonOut_(out);
+
+  // Default: order placement with no action
+  return jsonOut(processOrderPlacement(ss, body));
+}
+
+function processOrderPlacement(ss, payload) {
+  if (!payload || typeof payload !== 'object') {
+    return { ok: false, error: 'Invalid order payload.' };
+  }
+
+  var id = String(payload.id || '').trim();
+  var type = String(payload.type || 'TOPUP').trim().toUpperCase();
+  var game = String(payload.game || '').trim();
+  var pkg = String(payload.pkg || '').trim();
+  var playerId = String(payload.playerId || '').trim();
+  var name = String(payload.name || '').trim();
+  var phone = String(payload.phone || '').trim();
+  var email = String(payload.email || '').trim();
+  var method = String(payload.method || '').trim();
+  var trx = normalizeTrx(payload.trx);
+  var time = String(payload.time || new Date().toISOString()).trim();
+
+  if (!id) return { ok: false, error: 'Order ID is required.' };
+  if (!name) return { ok: false, error: 'Name is required.' };
+  if (!isValidPhone(phone)) return { ok: false, error: 'Invalid phone number. Use 01XXXXXXXXX.' };
+  if (!isValidEmail(email)) return { ok: false, error: 'Invalid email address.' };
+
+  var isSell = (type === 'SELL');
+  var finalPrice = Number(payload.price) || 0;
+
+  if (!isSell) {
+    // Rate limit check before TrxID lookup
+    var rl = isRateLimited(phone);
+    if (rl.limited) {
+      return { ok: false, error: rl.error };
+    }
+
+    if (!isValidTrxFormat(trx)) {
+      recordFailedAttempt(phone);
+      return { ok: false, error: 'Invalid TrxID format. Use 6-15 letters/digits.' };
+    }
+
+    // Never trust client price: look up server price in StoreData
+    var storeObj = getStoreDataObject(ss);
+    var priceRes = findServerPackagePrice(storeObj, game, pkg);
+    if (!priceRes.ok) {
+      return { ok: false, error: priceRes.error };
+    }
+    finalPrice = priceRes.price;
+  }
+
+  var lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    var oSheet = ss.getSheetByName(SHEET_ORDERS);
+    if (!oSheet) {
+      oSheet = ss.insertSheet(SHEET_ORDERS);
+      oSheet.appendRow(['ID', 'Type', 'Game', 'Pkg', 'Price', 'PlayerID', 'Name', 'Phone', 'Email', 'Method', 'TrxID', 'Status', 'Note', 'Time']);
+    }
+    var oRows = oSheet.getDataRange().getValues();
+
+    // Check duplicate Order ID (idempotent if same ID + same TrxID) and TrxID reuse in Orders
+    for (var i = 1; i < oRows.length; i++) {
+      var existingId = String(oRows[i][0] || '').trim();
+      var existingTrx = normalizeTrx(oRows[i][10]);
+      if (existingId === id) {
+        if (!isSell && existingTrx === trx) {
+          return { ok: true, id: id, duplicate: true, msg: 'Order already received.' };
+        }
+        if (isSell) {
+          return { ok: true, id: id, duplicate: true, msg: 'Sell request already received.' };
+        }
+        return { ok: false, error: 'Duplicate Order ID.' };
+      }
+      if (!isSell && existingTrx && existingTrx === trx) {
+        recordFailedAttempt(phone);
+        return { ok: false, error: 'TrxID has already been used in another order.' };
+      }
+    }
+
+    if (!isSell) {
+      var pSheet = ss.getSheetByName(SHEET_PAYMENTS);
+      if (!pSheet) {
+        recordFailedAttempt(phone);
+        return { ok: false, error: 'Payments sheet not found.' };
+      }
+      var pRows = pSheet.getDataRange().getValues();
+      var matchRowIndex = -1;
+      var paidAmount = 0;
+
+      for (var r = 1; r < pRows.length; r++) {
+        var rowTrx = normalizeTrx(pRows[r][0]);
+        if (rowTrx === trx) {
+          var isUsed = String(pRows[r][4] || '').trim().toUpperCase() === 'YES';
+          if (isUsed) {
+            recordFailedAttempt(phone);
+            return { ok: false, error: 'TrxID has already been used.' };
+          }
+          matchRowIndex = r + 1;
+          paidAmount = Number(pRows[r][2]) || 0;
+          break;
+        }
+      }
+
+      if (matchRowIndex === -1) {
+        recordFailedAttempt(phone);
+        return { ok: false, error: 'TrxID not found in Payments.' };
+      }
+
+      if (paidAmount < finalPrice) {
+        recordFailedAttempt(phone);
+        return { ok: false, error: 'Underpayment detected. Paid Tk ' + paidAmount + ', required Tk ' + finalPrice + '.' };
+      }
+
+      // Mark payment as used atomically inside lock
+      pSheet.getRange(matchRowIndex, 5).setValue('YES');
+      pSheet.getRange(matchRowIndex, 6).setValue(safeCell(id));
+    }
+
+    oSheet.appendRow([
+      safeCell(id),
+      safeCell(type),
+      safeCell(game),
+      safeCell(pkg),
+      finalPrice,
+      safeCell(playerId),
+      safeCell(name),
+      safeCell(phone),
+      safeCell(email),
+      safeCell(method),
+      safeCell(trx),
+      'Pending',
+      '',
+      safeCell(time)
+    ]);
+
+    SpreadsheetApp.flush();
+    return { ok: true, id: id, price: finalPrice, msg: 'Order placed successfully.' };
+  } finally {
+    lock.releaseLock();
+  }
 }
