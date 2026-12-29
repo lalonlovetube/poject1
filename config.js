@@ -1,32 +1,38 @@
-// ====== EI FILE-E NIJER INFO BOSHAW (shob page-e auto update hobe) ======
-window.SITE = {
-  name: "GameTopUp BD",                 // tomar shop er naam (logo na thakle eta dekhabe)
-  logo: "images/logo.png",              // nijer logo
-  loginText: "Order Now",               // header er purple button er lekha
-  notice: "১৮ বছরের নিচে কেউ অর্ডার করবেন না! বাবা/মা বা ফ্যামিলির টাকা চুরি করে অর্ডার করলে আইনগত ব্যবস্থা নেওয়া হবে!",
-  // Slider: images/banners/ folder-e chobi rakho. Notun slide chaile ekta line add koro.
-  slides: [
-    {image:"images/banners/banner1.jpg", title:"24 ghonta service", text:"2 theke 10 minute-e delivery — ekhoni order korun"},
-    {image:"images/banners/banner2.jpg", title:"Free Fire Diamond", text:"Shobcheye kom daame instant top-up"},
-    {image:"images/banners/banner3.jpg", title:"Used PC Games", text:"Used PC game kinun ba bikri korun"}
+/**
+ * Phase 1B: Website defaults & configuration (window.INFO + safe image paths)
+ * Hide placeholder values (XXXX, yourusername, yourpage, yourmail@example.com).
+ * Real contact/payment numbers are loaded from settings (StoreData) when published.
+ */
+window.INFO = window.INFO || {
+  about: {
+    title: 'আমাদের সম্পর্কে (About Us)',
+    body: 'আমরা বাংলাদেশের একটি বিশ্বস্ত অনলাইন গেমিং টপ-আপ প্ল্যাটফর্ম। দ্রুত ডেলিভারি এবং নিরাপদ পেমেন্টের মাধ্যমে আমরা বিভিন্ন জনপ্রিয় গেমের টপ-আপ সার্ভিস দিয়ে থাকি।'
+  },
+  terms: {
+    title: 'শর্তাবলী (Terms & Conditions)',
+    body: 'অর্ডার করার আগে অবশ্যই আপনার Player UID / Game ID ভালোভাবে যাচাই করে নিন। ভুল UID দেওয়ার কারণে টপ-আপ অন্য অ্যাকাউন্টে চলে গেলে কর্তৃপক্ষ দায়ী থাকবে না।'
+  },
+  privacy: {
+    title: 'গোপনীয়তা নীতি (Privacy Policy)',
+    body: 'আপনার নাম, ফোন নম্বর, ইমেইল ও অর্ডার সংক্রান্ত তথ্য শুধুমাত্র অর্ডার প্রসেস ও সাপোর্টের কাজে ব্যবহৃত হয়। আমরা কোনো তৃতীয় পক্ষের সাথে আপনার ব্যক্তিগত তথ্য শেয়ার করি না।'
+  },
+  refund: {
+    title: 'রিফান্ড নীতি (Refund Policy)',
+    body: 'যদি আমাদের পক্ষ থেকে কোনো অর্ডার সম্পন্ন না হয় বা স্টক শেষ হয়ে যায়, তবে ২৪ ঘণ্টার মধ্যে আপনার পেমেন্ট মেথডে সম্পূর্ণ টাকা রিফান্ড করা হবে।'
+  }
+};
+
+window.CONFIG = window.CONFIG || {
+  logo: 'images/brand/logo.png',
+  banners: [
+    'images/banners/banner-1.jpg',
+    'images/banners/banner-2.jpg'
   ],
-  telegram: {label:"Telegram", url:"https://t.me/yourusername"},      // Support button
-  group:    {label:"Join Group", url:"https://t.me/yourgroup"},       // Group button
-  orderEndpoint: "https://script.google.com/macros/s/AKfycbwgMJK-4xy2Q7xFzBHqCdPS_spaBpp4vGJ6RN6Uo4QvfqdRQ31GakAR7FdPcxCK3KMV/exec",                    // Google Apps Script Web App URL (setup guide: SETUP-ORDERS.txt). Khali thakle WhatsApp fallback.
-  whatsapp: "8801XXXXXXXXX",            // country code shoho, + chara
-  phone: "+880 1XXX-XXXXXX",
-  email: "yourmail@example.com",
-  address: "england",
-  hours: "সকাল ৮টা থেকে রাত ১২টা",
-  facebook: "https://facebook.com/yourpage",
-  youtube: "https://youtube.com/@yourchannel",
-  bkash: "01XXXXXXXXX (Personal)",
-  nagad: "01XXXXXXXXX (Personal)",
-  rocket: "01XXXXXXXXX (Personal)",
-  appLink: "",                          // app thakle link dao, na thakle khali rakho
-  footerTitle: "Games TopUp",
-  footerTagline: "Fast, Safe & Reliable Game Top-Up",
-  footerNotice: "যেকোনো অর্ডার-সংক্রান্ত সমস্যার জন্য WhatsApp-এ অর্ডারের স্ক্রিনশট এবং পেমেন্টের ট্রানজেকশন আইডি লিখে মেসেজ দিন।",
-  footerWarn: "১৮ বছরের নিচে অভিভাবকের অনুমতি ছাড়া অর্ডার করা সম্পূর্ণ নিষিদ্ধ।",
-  year: 2026
+  gameImagePath: function(slug) {
+    return 'images/games/' + slug + '.png';
+  },
+  isPlaceholder: function(val) {
+    if (!val) return true;
+    return /(XXXX|yourusername|yourpage|yourmail@example\.com)/i.test(String(val));
+  }
 };
