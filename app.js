@@ -49,7 +49,7 @@
     <ul>
       <li><a href="index.html#games">Topup</a></li>
       <li><a href="track.html">My Orders</a></li>
-      <li><a href="#contact">Contact</a></li>
+      <li><a href="#contact">Contact Us</a></li>
       <li><a class="btn hd" href="${wa('Assalamu alaikum, ami ekta order korte chai.')}" target="_blank">${esc(S.loginText)}</a></li>
     </ul>
   </div></header>`;
@@ -77,7 +77,7 @@
   // ---------- GLOBAL LIVE SEARCH ----------
   const filterGames = val => {
     const q = val.trim().toLowerCase();
-    document.querySelectorAll(".tile").forEach(t => {
+    document.querySelectorAll("#games .tile").forEach(t => {
       t.style.display = t.dataset.name.includes(q) ? "" : "none";
     });
     document.querySelectorAll("#games .sec").forEach(sec => {
@@ -122,6 +122,13 @@
         return `<a class="tile" data-name="${esc(c.title.toLowerCase())}" href="${c.file || ('game.html?slug=' + encodeURIComponent(c.slug))}"><div class="im">${IMG(c.imageUrl || c.logo, c.icon)}</div><span>${esc(c.title)}</span><small>Instant Topup</small></a>`;
       }).join("")}
      </div></div></section>`).join("")}</div>
+    <section class="sec"><div class="wrap"><h2>Customers Support</h2><div class="tiles">
+      <a class="tile" href="${wa('Assalamu alaikum, amar Transaction ID khuje pacche na. TrxID: ')}" target="_blank"><div class="im sup">⚠️</div><span>TrxID সমস্যা</span></a>
+      <a class="tile" href="${wa('Assalamu alaikum, amar ekta shahajjo lagbe.')}" target="_blank"><div class="im sup">🎧</div><span>Customer Helpline</span></a>
+    </div></div></section>
+    <section class="sec" id="recent" hidden><div class="wrap"><div class="recent">
+      <div class="rhead"><div><h3>Recent Orders</h3><span class="live">● Live</span></div><button type="button" id="rref" aria-label="Refresh">⟳</button></div>
+      <div id="rlist"></div></div></div></section>
     ${S.appLink ? `<section class="sec"><div class="wrap" style="text-align:center"><h2>Download Our Mobile App</h2><a class="btn" href="${S.appLink}" target="_blank">Download App</a></div></section>` : ""}`;
 
     const sl = [...document.querySelectorAll(".slide")], dots = [...document.querySelectorAll("#dots i")];
@@ -135,6 +142,19 @@
     $("sprev").onclick = () => go(n - 1);
     $("snext").onclick = () => go(n + 1);
     setInterval(() => go(n + 1), 4500);
+
+    // শুধু সত্যিকারের Completed অর্ডার দেখায়; সার্ভার থেকে কিছু না এলে সেকশনটাই লুকানো থাকে
+    const loadRecent = async () => {
+      if (!S.orderEndpoint) return;
+      try {
+        const r = await (await fetch(S.orderEndpoint + "?action=recent")).json();
+        if (!r.ok || !Array.isArray(r.recent) || !r.recent.length) return;
+        $("rlist").innerHTML = r.recent.map(o => `<div class="ro"><i>${esc(String(o.name || "?").charAt(0).toUpperCase())}</i><div><b>${esc(o.name)}</b><small>${esc(o.pkg)} - ৳${Number(o.price)}</small></div><em>✔ Done</em></div>`).join("");
+        $("recent").hidden = false;
+      } catch (e) {}
+    };
+    $("rref").onclick = loadRecent;
+    loadRecent();
 
     const initQ = new URLSearchParams(location.search).get("q");
     if (initQ) { $("gsearch").value = initQ; filterGames(initQ); }

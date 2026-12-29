@@ -1,8 +1,7 @@
 const ORDER_SHEET = 'Orders';
 const PAY_SHEET = 'Payments';
 const STORE_SHEET = 'StoreData';
-const SMS_SECRET = 'GAMETOPUP2026';
-const ADMIN_PASS = 'admin123';
+// ADMIN_PASS ও SMS_SECRET এখন Project Settings → Script properties-এ থাকে, কোডে নয়।
 
 const ORDER_HEADERS = [
   'Order ID', 'Time', 'Type', 'Game', 'Package', 'Price',
@@ -38,6 +37,14 @@ function getSheet_(name, headers) {
     }
   }
   return s;
+}
+
+function getProp_(key) {
+  return PropertiesService.getScriptProperties().getProperty(key) || '';
+}
+function isAdmin_(pass) {
+  const saved = getProp_('ADMIN_PASS');
+  return saved !== '' && String(pass) === saved;
 }
 
 function jsonOut_(obj) {
@@ -78,11 +85,19 @@ function doPost(e) {
     return jsonOut_({ ok: false, msg: 'Invalid JSON' });
   }
 
+  if (d.action === 'changePassword') {
+    if (!isAdmin_(d.pass)) return jsonOut_({ ok: false, error: 'Unauthorized' });
+    const next = String(d.newPass || '').trim();
+    if (next.length < 8) return jsonOut_({ ok: false, error: 'Password too short' });
+    PropertiesService.getScriptProperties().setProperty('ADMIN_PASS', next);
+    return jsonOut_({ ok: true, changed: true });
+  }
+
   const paySh = getSheet_(PAY_SHEET, ['Time', 'Sender', 'TrxID', 'Amount', 'Used', 'Order ID', 'Raw SMS']);
 
   // ১. ফোন থেকে SMS এলে তা Payments শিটে সেভ করা
   if (d.action === 'sms') {
-    if (d.secret !== SMS_SECRET) return jsonOut_({ ok: false, msg: 'Unauthorized' });
+    if (!getProp_('SMS_SECRET') || d.secret !== getProp_('SMS_SECRET')) return jsonOut_({ ok: false, msg: 'Unauthorized' });
     const parsed = parsePaymentSMS_(d.message);
     if (!parsed.trx || parsed.amount <= 0) {
       return jsonOut_({ ok: false, msg: 'Valid TrxID or Amount not found in SMS' });
@@ -99,7 +114,7 @@ function doPost(e) {
 
   // ২. অ্যাডমিন প্যানেল থেকে অর্ডার স্ট্যাটাস আপডেট করা (Completed হলে কাস্টমারকে ইমেইল যাবে)
   if (d.action === 'updateOrder') {
-    if (d.pass !== ADMIN_PASS) return jsonOut_({ ok: false, error: 'Unauthorized' });
+    if (!isAdmin_(d.pass)) return jsonOut_({ ok: false, error: 'Unauthorized' });
     const ordSh = getOrderSheet_();
     const rows = ordSh.getDataRange().getValues();
     const hdr = rows[0];
@@ -144,7 +159,7 @@ function doPost(e) {
 
   // ৩. অ্যাডমিন প্যানেল থেকে গেম, প্রাইস ও সেটিংস সেভ করা
   if (d.action === 'saveStore') {
-    if (d.pass !== ADMIN_PASS) return jsonOut_({ ok: false, error: 'Unauthorized' });
+    if (!isAdmin_(d.pass)) return jsonOut_({ ok: false, error: 'Unauthorized' });
     const stSh = getSheet_(STORE_SHEET, ['Key', 'Value']);
     const data = stSh.getDataRange().getValues();
     const upsert = (key, val) => {
@@ -277,7 +292,7 @@ function doGet(e) {
 
   // অ্যাডমিন প্যানেলের জন্য সব অর্ডার লিস্ট
   if (p.action === 'orders') {
-    if (p.pass !== ADMIN_PASS) return jsonOut_({ ok: false, error: 'Unauthorized' });
+    if (!isAdmin_(p.pass)) return jsonOut_({ ok: false, error: 'Unauthorized' });
     const rows = getOrderSheet_().getDataRange().getValues();
     const hdr = rows[0];
     const idx = name => hdr.indexOf(name);
@@ -314,6 +329,23 @@ function doGet(e) {
   }
 
   // ওয়েবসাইট থেকে অর্ডার প্লেস রিকোয়েস্ট এলে
+  // হোম পেজের Recent Orders: শুধু Completed, নামের প্রথম অংশ, প্যাকেজ আর দাম (ফোন/ইমেইল/TrxID নয়)
+  if (p.action === 'recent') {
+    const rows = getOrderSheet_().getDataRange().getValues();
+    const hdr = rows[0];
+    const col = n => hdr.indexOf(n);
+    const recent = [];
+    for (let i = rows.length - 1; i >= 1 && recent.length < 10; i--) {
+      if (String(rows[i][col('Status')]) !== 'Completed' || String(rows[i][col('Type')]) === 'SELL') continue;
+      recent.push({
+        name: String(rows[i][col('Name')]).trim().split(/\s+/)[0].slice(0, 20),
+        pkg: rows[i][col('Package')],
+        price: rows[i][col('Price')]
+      });
+    }
+    return jsonOut_({ ok: true, recent: recent });
+  }
+
   if (p.action === 'placeOrder' && p.data) {
     return doPost({ postData: { contents: p.data } });
   }
