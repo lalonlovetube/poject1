@@ -7,8 +7,8 @@
 window.APP_CONFIG = {
   // Paste your FREE Supabase Project URL & anon/public key after setup (see DEPLOY-GUIDE-BN.md)
   // Leave empty ("") to run instant local preview mode safely!
-  supabaseUrl: "",
-  supabaseAnonKey: "",
+  supabaseUrl: "https://kfjfjihxxroavdkaznsy.supabase.co",
+  supabaseAnonKey: "sb_publishable_XG47AbrCG46-2Zj1qh0r2w_EoMxazWe",
 
   // Storefront fallback info (overridden live from Supabase Admin Panel once connected)
   site: {

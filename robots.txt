@@ -2,4 +2,4 @@ User-agent: *
 Allow: /
 Disallow: /admin.html
 
-Sitemap: https://lalonlovetube.github.io/projectone/sitemap.xml
+Sitemap: https://poject1-six.vercel.app/sitemap.xml

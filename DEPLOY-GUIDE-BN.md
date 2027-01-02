@@ -75,8 +75,8 @@ supabase link --project-ref YOUR_PROJECT_REF
 
 # Secret গুলো সেট করুন (কখনো GitHub-এ দেবেন না!)
 supabase secrets set \
-  ALLOWED_ORIGINS="https://lalonlovetube.github.io" \
-  SITE_BASE_URL="https://lalonlovetube.github.io/projectone" \
+  ALLOWED_ORIGINS="https://poject1-six.vercel.app" \
+  SITE_BASE_URL="https://poject1-six.vercel.app" \
   TELEGRAM_BOT_TOKEN="YOUR_TG_TOKEN" \
   TELEGRAM_CHAT_ID="YOUR_TG_CHAT_ID" \
   RESEND_API_KEY="YOUR_RESEND_KEY" \
@@ -106,7 +106,7 @@ supabase functions deploy notify-order
 ## ধাপ ৯ — ফ্রি হোস্টিং (GitHub Pages)
 1. GitHub রিপোজিটরি → **Settings → Pages**।
 2. **Source:** `Deploy from a branch` → Branch: `main` / `/ (root)` → **Save**।
-3. ১ মিনিটের মধ্যে আপনার সাইট লাইভ: `https://lalonlovetube.github.io/projectone/`!
+3. আপনার Vercel সাইট লাইভ: `https://poject1-six.vercel.app/`!
 
 ---
 

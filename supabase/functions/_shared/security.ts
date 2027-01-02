@@ -58,7 +58,7 @@ export function parseBangladeshMfsSms(message: string): {
 export function getAllowedSiteBaseUrl(): string {
   const raw = (Deno.env.get("SITE_BASE_URL") || "").trim().replace(/\/+$/, "");
   if (raw && /^https?:\/\//i.test(raw)) return raw;
-  return "https://lalonlovetube.github.io/projectone";
+  return "https://poject1-six.vercel.app";
 }
 
 // Very small in-memory sliding-window guard (per isolate) to slow casual abuse
