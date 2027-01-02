@@ -1,180 +1,339 @@
-// =========================================================
-// GAME CATEGORY, PACKAGE ER NAAM & DAAM (BDT)
-// Nijer moto kore dam komate, barate ba notun item jog korun
-// =========================================================
+// =====================================================================
+// InstantXP Fallback Catalog & Storefront Defaults
+// Once Supabase is connected, live Admin Panel data overrides everything
+// here automatically — while this guarantees ZERO blank white screens!
+// =====================================================================
 
-window.SECTIONS = [
-  { title: "Mobile Game Topup", slugs: ["free-fire", "clash-of-clans", "pubg-mobile", "cod-mobile", "mobile-legends"] },
-  { title: "PC Game Topup",     slugs: ["pubg-pc", "valorant", "cod-warzone" ] },
-  { title: "Used PC Games",     slugs: ["pc-games"] }
+window.THEME_PRESETS = [
+  {
+    name: "Dark Cyber",
+    colors: {
+      bg: "#090b14", bgGlow: "#171c36", surface: "#101529", card: "#141a32", cardHover: "#1c2444",
+      primary: "#7c3aed", primary2: "#9333ea", accent: "#06b6d4", text: "#f1f5f9", muted: "#94a3b8",
+      success: "#10b981", warning: "#f59e0b", danger: "#ef4444",
+    },
+  },
+  {
+    name: "Emerald Neon",
+    colors: {
+      bg: "#06110e", bgGlow: "#0d2b22", surface: "#0a1c17", card: "#0f261f", cardHover: "#15352b",
+      primary: "#10b981", primary2: "#059669", accent: "#22d3ee", text: "#ecfdf5", muted: "#86efac",
+      success: "#34d399", warning: "#fbbf24", danger: "#fb7185",
+    },
+  },
+  {
+    name: "Crimson Fire",
+    colors: {
+      bg: "#12080a", bgGlow: "#321118", surface: "#1a0c0f", card: "#241116", cardHover: "#30171d",
+      primary: "#ef4444", primary2: "#f97316", accent: "#fbbf24", text: "#fef2f2", muted: "#fca5a5",
+      success: "#22c55e", warning: "#f59e0b", danger: "#f43f5e",
+    },
+  },
+  {
+    name: "Royal Gold",
+    colors: {
+      bg: "#0c0b09", bgGlow: "#292112", surface: "#15130f", card: "#1e1a13", cardHover: "#292319",
+      primary: "#d97706", primary2: "#f59e0b", accent: "#fde047", text: "#fffbeb", muted: "#d6cbb5",
+      success: "#10b981", warning: "#f59e0b", danger: "#ef4444",
+    },
+  },
+  {
+    name: "Midnight Blue",
+    colors: {
+      bg: "#070c17", bgGlow: "#102447", surface: "#0c1527", card: "#111d36", cardHover: "#18284a",
+      primary: "#2563eb", primary2: "#4f46e5", accent: "#38bdf8", text: "#eff6ff", muted: "#93c5fd",
+      success: "#10b981", warning: "#f59e0b", danger: "#f43f5e",
+    },
+  },
+  {
+    name: "Clean Light",
+    colors: {
+      bg: "#f4f6fc", bgGlow: "#e7eaf8", surface: "#ffffff", card: "#ffffff", cardHover: "#f8f7ff",
+      primary: "#6d28d9", primary2: "#7c3aed", accent: "#0284c7", text: "#0f172a", muted: "#5b6478",
+      success: "#059669", warning: "#d97706", danger: "#dc2626",
+    },
+  },
 ];
 
-window.CATEGORIES = [
-  // -------------------- 1. FREE FIRE --------------------
+window.DEFAULT_SECTIONS = [
+  { id: "mobile-topup", title: "Mobile Game Topup", sortOrder: 1, active: true },
+  { id: "pc-topup", title: "PC Game Topup", sortOrder: 2, active: true },
+  { id: "used-pc", title: "Used PC Games", sortOrder: 3, active: true },
+];
+
+window.DEFAULT_BANNERS = [
+  {
+    tag: "24/7 SERVICE",
+    title: "২–১০ মিনিটে ইনস্ট্যান্ট ডেলিভারি",
+    text: "bKash, Nagad, Rocket বা Wallet দিয়ে অর্ডার করুন — কোন পাসওয়ার্ড লাগবে না।",
+    btnText: "অর্ডার করুন",
+    linkUrl: "#games",
+    imageUrl: "images/banners/banner-1.jpg",
+    grad: "from-violet-700 via-purple-800 to-indigo-950",
+    active: true,
+  },
+  {
+    tag: "HOT OFFER",
+    title: "Free Fire Diamond সুপার অফার",
+    text: "UID দিয়ে সবচেয়ে কম দামে দ্রুত ডায়মন্ড ও মেম্বারশিপ টপ-আপ নিন।",
+    btnText: "টপ-আপ নিন",
+    linkUrl: "free-fire.html",
+    imageUrl: "images/banners/banner-2.jpg",
+    grad: "from-orange-600 via-rose-700 to-purple-950",
+    active: true,
+  },
+  {
+    tag: "PC STORE",
+    title: "Used PC Games কিনুন বা বিক্রি করুন",
+    text: "Steam, Epic ও Rockstar অ্যাকাউন্ট — সেরা দামে কেনাবেচা।",
+    btnText: "দেখুন",
+    linkUrl: "pc-games.html",
+    imageUrl: "images/banners/banner-3.svg",
+    grad: "from-cyan-700 via-blue-800 to-slate-950",
+    active: true,
+  },
+];
+
+window.DEFAULT_PAYMENT_METHODS = [
+  { id: "bkash", label: "bKash", number: "01XXXXXXXXX", type: "Personal", provider: "manual", feePercent: 0, topText: "bKash অ্যাপ থেকে Send Money করুন:", instruction: "টাকা পাঠিয়ে নিচে সঠিক TrxID ও প্রেরক নম্বর লিখুন।", active: true },
+  { id: "nagad", label: "Nagad", number: "01XXXXXXXXX", type: "Personal", provider: "manual", feePercent: 0, topText: "Nagad অ্যাপ থেকে Send Money করুন:", instruction: "টাকা পাঠিয়ে নিচে সঠিক TrxID ও প্রেরক নম্বর লিখুন।", active: true },
+  { id: "rocket", label: "Rocket", number: "01XXXXXXXXX", type: "Personal", provider: "manual", feePercent: 0, topText: "Rocket অ্যাপ থেকে Send Money করুন:", instruction: "টাকা পাঠিয়ে নিচে সঠিক TrxID লিখুন।", active: true },
+  { id: "upay", label: "Upay", number: "01XXXXXXXXX", type: "Personal", provider: "manual", feePercent: 0, topText: "Upay অ্যাপ থেকে Send Money করুন:", instruction: "টাকা পাঠিয়ে নিচে সঠিক TrxID লিখুন।", active: true },
+  { id: "wallet", label: "My Wallet", number: "Instant Balance", type: "Wallet", provider: "wallet", feePercent: 0, topText: "লগইন করা অ্যাকাউন্ট ব্যালেন্স থেকে পেমেন্ট:", instruction: "এক ক্লিকে সাথে সাথে পেমেন্ট সম্পন্ন হবে।", active: true },
+];
+
+window.DEFAULT_GAMES = [
   {
     slug: "free-fire",
-    logo: "images/games/free-fire.png",
+    sectionId: "mobile-topup",
     file: "free-fire.html",
+    logoUrl: "images/games/free-fire.png",
     title: "Free Fire",
+    type: "topup",
     icon: "🔥",
-    desc: "Free Fire Diamond top-up — Player UID diye instant delivery.",
+    desc: "Free Fire Diamond টপ-আপ — শুধুমাত্র Player UID দিয়ে ইনস্ট্যান্ট ডেলিভারি।",
     idLabel: "Free Fire UID",
+    idPlaceholder: "যেমন: 1234567890",
+    requiresServerId: false,
+    serverIdLabel: "",
+    featured: true,
+    active: true,
     items: [
-      { name: "115 Diamonds",       price: 70 },
-      { name: "240 Diamonds",       price: 150 },
-      { name: "610 Diamonds",       price: 450 },
-      { name: "1240 Diamonds",      price: 900 },
-      { name: "2530 Diamonds",      price: 1800 },
-      { name: "Weekly Membership",  price: 70, badge: "OFFER FOR FIRST 200" },
-      { name: "56000 Diamond",  price: 20000, badge: "HOT OFFER" },
-      { name: "Monthly Membership", price: 780 },
-      { name: "Level Up Pass",      price: 300 }
-     
-    ]
+      { id: "ff_115", name: "115 Diamonds", price: 70, oldPrice: 85, badge: "", note: "", stock: "in_stock", active: true },
+      { id: "ff_240", name: "240 Diamonds", price: 150, oldPrice: 170, badge: "", note: "", stock: "in_stock", active: true },
+      { id: "ff_610", name: "610 Diamonds", price: 450, oldPrice: 490, badge: "POPULAR", note: "", stock: "in_stock", active: true },
+      { id: "ff_1240", name: "1240 Diamonds", price: 900, oldPrice: 960, badge: "", note: "", stock: "in_stock", active: true },
+      { id: "ff_2530", name: "2530 Diamonds", price: 1800, oldPrice: 1950, badge: "BEST VALUE", note: "", stock: "in_stock", active: true },
+      { id: "ff_weekly", name: "Weekly Membership", price: 160, oldPrice: 185, badge: "HOT", note: "UID Delivery", stock: "in_stock", active: true },
+      { id: "ff_monthly", name: "Monthly Membership", price: 780, oldPrice: 840, badge: "", note: "UID Delivery", stock: "in_stock", active: true },
+      { id: "ff_lvlup", name: "Level Up Pass", price: 300, oldPrice: null, badge: "", note: "", stock: "in_stock", active: true },
+    ],
   },
-
-  // -------------------- 2. CLASH OF CLANS --------------------
-  {
-    slug: "clash-of-clans",
-    logo: "images/games/clash-of-clans.png",
-    file: "clash-of-clans.html",
-    title: "Clash of Clans",
-    icon: "⚔️",
-    desc: "Gems ebong Gold Pass — Player Tag diye.",
-    idLabel: "Player Tag (#XXXX)",
-    items: [
-      { name: "500 Gems",           price: 550 },
-      { name: "1200 Gems",          price: 1150 },
-      { name: "2500 Gems",          price: 2300 },
-      { name: "6500 Gems",          price: 5600 },
-      { name: "Gold Pass (Season)", price: 1000, badge: "HOT" }
-    ]
-  },
-
-  // -------------------- 3. PUBG MOBILE --------------------
   {
     slug: "pubg-mobile",
-    logo: "images/games/pubg-mobile.png",
+    sectionId: "mobile-topup",
     file: "pubg-mobile.html",
+    logoUrl: "images/games/pubg-mobile.png",
     title: "PUBG Mobile",
+    type: "topup",
     icon: "🪂",
-    desc: "PUBG Mobile UC top-up — Character ID diye.",
-    idLabel: "PUBG Mobile Character ID",
+    desc: "PUBG Mobile UC টপ-আপ — Character ID দিয়ে দ্রুত ডেলিভারি।",
+    idLabel: "PUBG Character ID",
+    idPlaceholder: "যেমন: 5123456789",
+    requiresServerId: false,
+    serverIdLabel: "",
+    featured: true,
+    active: true,
     items: [
-      { name: "60 UC",       price: 90 },
-      { name: "325 UC",      price: 450 },
-      { name: "660 UC",      price: 900 },
-      { name: "1800 UC",     price: 2250 },
-      { name: "3850 UC",     price: 4500 },
-      { name: "Royale Pass", price: 850, badge: "POPULAR" }
-    ]
+      { id: "pubg_60", name: "60 UC", price: 90, oldPrice: null, badge: "", note: "", stock: "in_stock", active: true },
+      { id: "pubg_325", name: "325 UC", price: 450, oldPrice: 480, badge: "POPULAR", note: "", stock: "in_stock", active: true },
+      { id: "pubg_660", name: "660 UC", price: 900, oldPrice: 960, badge: "", note: "", stock: "in_stock", active: true },
+      { id: "pubg_1800", name: "1800 UC", price: 2250, oldPrice: 2400, badge: "", note: "", stock: "in_stock", active: true },
+      { id: "pubg_3850", name: "3850 UC", price: 4500, oldPrice: null, badge: "", note: "", stock: "in_stock", active: true },
+      { id: "pubg_rp", name: "Royale Pass", price: 850, oldPrice: null, badge: "HOT", note: "", stock: "in_stock", active: true },
+    ],
   },
-
-  // -------------------- 4. COD MOBILE --------------------
-  {
-    slug: "cod-mobile",
-    logo: "images/games/cod-mobile.png",
-    file: "cod-mobile.html",
-    title: "COD Mobile",
-    icon: "🔫",
-    desc: "Call of Duty Mobile CP top-up — UID diye.",
-    idLabel: "COD Mobile UID",
-    items: [
-      { name: "80 CP",       price: 100 },
-      { name: "420 CP",      price: 500 },
-      { name: "880 CP",      price: 1000 },
-      { name: "2400 CP",     price: 2600 },
-      { name: "Battle Pass", price: 700 }
-    ]
-  },
-
-  // -------------------- 5. PUBG PC --------------------
-  {
-    slug: "pubg-pc",
-    logo: "images/games/pubg-pc.png",
-    file: "pubg-pc.html",
-    title: "PUBG PC",
-    icon: "💻",
-    desc: "PUBG: Battlegrounds (PC) — G-Coin ebong Battle Pass.",
-    idLabel: "Steam Profile Link / ID",
-    items: [
-      { name: "G-Coin 100",  price: 130 },
-      { name: "G-Coin 300",  price: 380 },
-      { name: "G-Coin 1000", price: 1200 },
-      { name: "Battle Pass", price: 1000 }
-    ]
-  },
-
-  // -------------------- 6. VALORANT --------------------
-  {
-    slug: "valorant",
-    logo: "images/games/valorant.png",
-    file: "valorant.html",
-    title: "Valorant",
-    icon: "🎯",
-    desc: "Valorant Points (VP) — Riot ID (Name#TAG) diye.",
-    idLabel: "Riot ID (Name#TAG)",
-    items: [
-      { name: "475 VP",  price: 520 },
-      { name: "1000 VP", price: 1050 },
-      { name: "2050 VP", price: 2100 },
-      { name: "3650 VP", price: 3650 },
-      { name: "5350 VP", price: 5200 }
-    ]
-  },
-
-  // -------------------- 7. COD WARZONE --------------------
-  {
-    slug: "cod-warzone",
-    logo: "images/games/cod-warzone.png",
-    file: "cod-warzone.html",
-    title: "COD Warzone",
-    icon: "🪖",
-    desc: "Call of Duty: Warzone CP top-up — Activision ID diye.",
-    idLabel: "Activision ID (Name#1234567)",
-    items: [
-      { name: "200 CP",      price: 260 },
-      { name: "500 CP",      price: 620 },
-      { name: "1100 CP",     price: 1250 },
-      { name: "2400 CP",     price: 2500 },
-      { name: "Battle Pass", price: 1350 }
-    ]
-  },
-
-  // -------------------- 7. MOBILE LEGENDS --------------------
   {
     slug: "mobile-legends",
-    logo: "images/games/mobile-legends.png",
+    sectionId: "mobile-topup",
     file: "mobile-legends.html",
+    logoUrl: "images/games/mobile-legends.png",
     title: "Mobile Legends",
-    icon: "🪖",
-    desc: "MOBILE LEGENDS: MOBILE LEGENDS top-up — Activision ID diye.",
-    idLabel: "Activision ID (Name#1234567)",
+    type: "topup",
+    icon: "🛡️",
+    desc: "Mobile Legends Diamonds — সঠিক User ID এবং Zone ID দিয়ে অর্ডার করুন।",
+    idLabel: "MLBB User ID",
+    idPlaceholder: "যেমন: 12345678",
+    requiresServerId: true,
+    serverIdLabel: "Zone ID (ব্র্যাকেটের সংখ্যা)",
+    featured: true,
+    active: true,
     items: [
-      { name: "Diamnd 700",      price: 260 },
-      { name: "Diamnd 700",      price: 620 },
-      { name: "Diamnd 700",     price: 1250 }
-     
-    ]
+      { id: "ml_86", name: "86 Diamonds", price: 160, oldPrice: null, badge: "", note: "", stock: "in_stock", active: true },
+      { id: "ml_172", name: "172 Diamonds", price: 320, oldPrice: 340, badge: "POPULAR", note: "", stock: "in_stock", active: true },
+      { id: "ml_257", name: "257 Diamonds", price: 480, oldPrice: null, badge: "", note: "", stock: "in_stock", active: true },
+      { id: "ml_706", name: "706 Diamonds", price: 1250, oldPrice: 1320, badge: "", note: "", stock: "in_stock", active: true },
+      { id: "ml_weekly", name: "Weekly Diamond Pass", price: 220, oldPrice: 250, badge: "HOT", note: "", stock: "in_stock", active: true },
+    ],
   },
-
-  // -------------------- 8. USED PC GAMES --------------------
+  {
+    slug: "clash-of-clans",
+    sectionId: "mobile-topup",
+    file: "clash-of-clans.html",
+    logoUrl: "images/games/clash-of-clans.png",
+    title: "Clash of Clans",
+    type: "topup",
+    icon: "⚔️",
+    desc: "Gems এবং Gold Pass — Player Tag দিয়ে সরাসরি ডেলিভারি।",
+    idLabel: "Player Tag (#XXXX)",
+    idPlaceholder: "যেমন: #8YQ2L9P",
+    requiresServerId: false,
+    serverIdLabel: "",
+    featured: false,
+    active: true,
+    items: [
+      { id: "coc_500", name: "500 Gems", price: 550, oldPrice: null, badge: "", note: "", stock: "in_stock", active: true },
+      { id: "coc_1200", name: "1200 Gems", price: 1100, oldPrice: 1180, badge: "POPULAR", note: "", stock: "in_stock", active: true },
+      { id: "coc_2500", name: "2500 Gems", price: 2300, oldPrice: null, badge: "", note: "", stock: "in_stock", active: true },
+      { id: "coc_6500", name: "6500 Gems", price: 5600, oldPrice: null, badge: "", note: "", stock: "in_stock", active: true },
+      { id: "coc_gold", name: "Gold Pass (Season)", price: 750, oldPrice: 850, badge: "HOT", note: "", stock: "in_stock", active: true },
+    ],
+  },
+  {
+    slug: "cod-mobile",
+    sectionId: "mobile-topup",
+    file: "cod-mobile.html",
+    logoUrl: "images/games/cod-mobile.png",
+    title: "COD Mobile",
+    type: "topup",
+    icon: "🔫",
+    desc: "Call of Duty Mobile CP টপ-আপ — UID দিয়ে।",
+    idLabel: "COD Mobile UID",
+    idPlaceholder: "যেমন: 6742819034",
+    requiresServerId: false,
+    serverIdLabel: "",
+    featured: false,
+    active: true,
+    items: [
+      { id: "codm_80", name: "80 CP", price: 100, oldPrice: null, badge: "", note: "", stock: "in_stock", active: true },
+      { id: "codm_420", name: "420 CP", price: 500, oldPrice: null, badge: "POPULAR", note: "", stock: "in_stock", active: true },
+      { id: "codm_880", name: "880 CP", price: 1000, oldPrice: null, badge: "", note: "", stock: "in_stock", active: true },
+      { id: "codm_2400", name: "2400 CP", price: 2600, oldPrice: null, badge: "", note: "", stock: "in_stock", active: true },
+      { id: "codm_bp", name: "Battle Pass", price: 700, oldPrice: null, badge: "", note: "", stock: "in_stock", active: true },
+    ],
+  },
+  {
+    slug: "roblox",
+    sectionId: "mobile-topup",
+    file: "roblox.html",
+    logoUrl: "images/games/roblox.png",
+    title: "Roblox",
+    type: "topup",
+    icon: "🧱",
+    desc: "Roblox Robux & Gift Card — দ্রুত ও নিরাপদ ডেলিভারি।",
+    idLabel: "Roblox Username",
+    idPlaceholder: "যেমন: @playername",
+    requiresServerId: false,
+    serverIdLabel: "",
+    featured: false,
+    active: true,
+    items: [
+      { id: "rbx_80", name: "80 Robux", price: 140, oldPrice: null, badge: "", note: "", stock: "in_stock", active: true },
+      { id: "rbx_400", name: "400 Robux", price: 620, oldPrice: 660, badge: "POPULAR", note: "", stock: "in_stock", active: true },
+      { id: "rbx_800", name: "800 Robux", price: 1200, oldPrice: null, badge: "", note: "", stock: "in_stock", active: true },
+      { id: "rbx_1700", name: "1700 Robux", price: 2450, oldPrice: null, badge: "", note: "", stock: "in_stock", active: true },
+    ],
+  },
+  {
+    slug: "pubg-pc",
+    sectionId: "pc-topup",
+    file: "pubg-pc.html",
+    logoUrl: "images/games/pubg-pc.png",
+    title: "PUBG PC",
+    type: "topup",
+    icon: "💻",
+    desc: "PUBG: Battlegrounds (PC) — G-Coin এবং Battle Pass।",
+    idLabel: "Steam Profile Link / ID",
+    idPlaceholder: "steamcommunity.com/id/...",
+    requiresServerId: false,
+    serverIdLabel: "",
+    featured: false,
+    active: true,
+    items: [
+      { id: "pubgpc_100", name: "G-Coin 100", price: 130, oldPrice: null, badge: "", note: "", stock: "in_stock", active: true },
+      { id: "pubgpc_300", name: "G-Coin 300", price: 380, oldPrice: null, badge: "", note: "", stock: "in_stock", active: true },
+      { id: "pubgpc_1000", name: "G-Coin 1000", price: 1200, oldPrice: null, badge: "POPULAR", note: "", stock: "in_stock", active: true },
+      { id: "pubgpc_bp", name: "Battle Pass", price: 1000, oldPrice: null, badge: "", note: "", stock: "in_stock", active: true },
+    ],
+  },
+  {
+    slug: "valorant",
+    sectionId: "pc-topup",
+    file: "valorant.html",
+    logoUrl: "images/games/valorant.png",
+    title: "Valorant",
+    type: "topup",
+    icon: "🎯",
+    desc: "Valorant Points (VP) — Riot ID (Name#TAG) দিয়ে।",
+    idLabel: "Riot ID (Name#TAG)",
+    idPlaceholder: "যেমন: PlayerOne#BD1",
+    requiresServerId: false,
+    serverIdLabel: "",
+    featured: false,
+    active: true,
+    items: [
+      { id: "val_475", name: "475 VP", price: 520, oldPrice: null, badge: "", note: "", stock: "in_stock", active: true },
+      { id: "val_1000", name: "1000 VP", price: 1050, oldPrice: null, badge: "POPULAR", note: "", stock: "in_stock", active: true },
+      { id: "val_2050", name: "2050 VP", price: 2100, oldPrice: null, badge: "", note: "", stock: "in_stock", active: true },
+      { id: "val_3650", name: "3650 VP", price: 3650, oldPrice: null, badge: "", note: "", stock: "in_stock", active: true },
+      { id: "val_5350", name: "5350 VP", price: 5200, oldPrice: null, badge: "", note: "", stock: "in_stock", active: true },
+    ],
+  },
+  {
+    slug: "cod-warzone",
+    sectionId: "pc-topup",
+    file: "cod-warzone.html",
+    logoUrl: "images/games/cod-warzone.png",
+    title: "COD Warzone",
+    type: "topup",
+    icon: "🪖",
+    desc: "Call of Duty: Warzone CP — Activision ID দিয়ে।",
+    idLabel: "Activision ID (Name#1234567)",
+    idPlaceholder: "যেমন: Ghost#1234567",
+    requiresServerId: false,
+    serverIdLabel: "",
+    featured: false,
+    active: true,
+    items: [
+      { id: "wz_200", name: "200 CP", price: 260, oldPrice: null, badge: "", note: "", stock: "in_stock", active: true },
+      { id: "wz_500", name: "500 CP", price: 620, oldPrice: null, badge: "", note: "", stock: "in_stock", active: true },
+      { id: "wz_1100", name: "1100 CP", price: 1250, oldPrice: null, badge: "POPULAR", note: "", stock: "in_stock", active: true },
+      { id: "wz_2400", name: "2400 CP", price: 2500, oldPrice: null, badge: "", note: "", stock: "in_stock", active: true },
+      { id: "wz_bp", name: "Battle Pass", price: 1350, oldPrice: null, badge: "", note: "", stock: "in_stock", active: true },
+    ],
+  },
   {
     slug: "pc-games",
-    type: "pcgames",
-    logo: "images/games/pc-games.png",
+    sectionId: "used-pc",
     file: "pc-games.html",
+    logoUrl: "images/games/pc-games.png",
     title: "Used PC Games",
+    type: "pcgames",
     icon: "🎮",
-    desc: "Kom daame second-hand / used PC games kinun othoba apnar game bikri korun.",
+    desc: "কম দামে Used PC Games কিনুন অথবা আপনার পুরোনো গেম আমাদের কাছে বিক্রি করুন।",
     idLabel: "Delivery Email / Steam Link",
+    idPlaceholder: "you@example.com",
+    requiresServerId: false,
+    serverIdLabel: "",
+    featured: false,
+    active: true,
     items: [
-      { name: "GTA V (Premium Edition)",    price: 750, note: "Rockstar / Epic account" },
-      { name: "Red Dead Redemption 2",      price: 950, note: "Steam / Rockstar" },
-      { name: "Cyberpunk 2077",             price: 850, note: "Steam / GOG" },
-      { name: "EA Sports FC 24",            price: 650, note: "EA App" },
-      { name: "Forza Horizon 5",            price: 900, note: "Steam / Xbox PC" },
-      { name: "Assassin's Creed Valhalla",  price: 600, note: "Ubisoft Connect" }
-    ]
-  }
+      { id: "pc_gtav", name: "GTA V (Premium Edition)", price: 750, oldPrice: 900, badge: "HOT", note: "Rockstar / Epic", stock: "in_stock", active: true },
+      { id: "pc_rdr2", name: "Red Dead Redemption 2", price: 950, oldPrice: 1100, badge: "POPULAR", note: "Steam / Rockstar", stock: "in_stock", active: true },
+      { id: "pc_cp2077", name: "Cyberpunk 2077", price: 850, oldPrice: null, badge: "", note: "Steam / GOG", stock: "in_stock", active: true },
+      { id: "pc_fc24", name: "EA Sports FC 24", price: 650, oldPrice: null, badge: "", note: "EA App", stock: "in_stock", active: true },
+      { id: "pc_fh5", name: "Forza Horizon 5", price: 900, oldPrice: null, badge: "", note: "Steam / Xbox PC", stock: "in_stock", active: true },
+      { id: "pc_acv", name: "Assassin's Creed Valhalla", price: 600, oldPrice: null, badge: "", note: "Ubisoft Connect", stock: "in_stock", active: true },
+    ],
+  },
 ];

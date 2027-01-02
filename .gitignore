@@ -1,0 +1,10 @@
+# Local secrets & OS artifacts
+.env
+.env.local
+.env.*.local
+supabase/.temp/
+supabase/.branches/
+node_modules/
+.DS_Store
+Thumbs.db
+*.log
