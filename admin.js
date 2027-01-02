@@ -412,10 +412,28 @@
         render();
         return;
       }
-      const { data: prof } = await state.client.from("profiles").select("*").eq("id", data.user.id).single();
-      if (!prof || prof.role !== "admin") {
+      const { data: prof, error: profErr } = await state.client
+        .from("profiles")
+        .select("id, email, full_name, phone, role, wallet_balance, created_at")
+        .eq("id", data.user.id)
+        .maybeSingle();
+      if (profErr) {
         await state.client.auth.signOut();
-        state.loginError = "এই অ্যাকাউন্টে Admin অনুমতি নেই! (profiles.role = 'admin' করুন)";
+        state.loginError = `Profile লোড এরর (${profErr.code || "ERR"}): ${profErr.message}`;
+        state.busy = false;
+        render();
+        return;
+      }
+      if (!prof) {
+        await state.client.auth.signOut();
+        state.loginError = `এই অ্যাকাউন্টের profile রো পাওয়া যায়নি (uid: ${data.user.id})।`;
+        state.busy = false;
+        render();
+        return;
+      }
+      if (prof.role !== "admin") {
+        await state.client.auth.signOut();
+        state.loginError = `এই অ্যাকাউন্টে Admin অনুমতি নেই! বর্তমান role: "${prof.role}" (${prof.email})`;
         state.busy = false;
         render();
         return;
