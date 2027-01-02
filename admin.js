@@ -382,7 +382,7 @@
             <p class="muted" style="margin:0">শুধুমাত্র অনুমোদিত <b>admin</b> অ্যাকাউন্ট প্রবেশ করতে পারবে।</p>
           </div>
           <form id="adminLoginForm" class="grid">
-            <div><label class="lbl" for="admEmail">Admin Email</label><input id="admEmail" type="email" class="inp" required autocomplete="email" placeholder="admin@example.com"></div>
+            <div><label class="lbl" for="admEmail">Admin Email</label><input id="admEmail" type="email" class="inp" required autocomplete="email" placeholder="admin@example.com" value="${esc(state.loginEmail || "")}"></div>
             <div><label class="lbl" for="admPass">Password</label><input id="admPass" type="password" class="inp" required autocomplete="current-password" placeholder="••••••••"></div>
             <div id="admErr" style="color:#f87171;font-size:12px">${esc(state.loginError)}</div>
             <button type="submit" class="btn" style="width:100%" ${state.busy ? "disabled" : ""}>${state.busy ? "Signing in..." : "Sign In Securely"}</button>
@@ -393,11 +393,18 @@
 
     document.getElementById("adminLoginForm").addEventListener("submit", async (e) => {
       e.preventDefault();
+      const email = document.getElementById("admEmail").value.trim();
+      const password = document.getElementById("admPass").value;
+      if (!email || !password) {
+        state.loginError = "ইমেইল এবং পাসওয়ার্ড দুটিই লিখুন।";
+        state.loginEmail = email;
+        render();
+        return;
+      }
+      state.loginEmail = email;
       state.busy = true;
       state.loginError = "";
       render();
-      const email = document.getElementById("admEmail").value.trim();
-      const password = document.getElementById("admPass").value;
       const { data, error } = await state.client.auth.signInWithPassword({ email, password });
       if (error || !data?.user) {
         state.loginError = error?.message || "Invalid email or password.";
@@ -415,6 +422,7 @@
       }
       state.user = data.user;
       state.profile = prof;
+      state.loginEmail = "";
       state.busy = false;
       await loadAllLiveData();
     });
